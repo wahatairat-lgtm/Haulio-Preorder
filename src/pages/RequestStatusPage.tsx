@@ -23,6 +23,8 @@ export default function RequestStatusPage() {
   const { requestId = '' } = useParams()
   const [searchParams] = useSearchParams()
   const justSent = searchParams.get('new') === '1'
+  // ส่งหลายชิ้นพร้อมกัน → รหัสทุกชิ้น (ชิ้นแรกคือหน้านี้)
+  const sentSet = (searchParams.get('set') ?? '').split(',').filter(isRequestId)
   const navigate = useNavigate()
   const { addRequestItem } = useCart()
   // เก็บคู่กับรหัส: เปลี่ยนรหัสใน URL แล้วไม่โชว์ข้อมูลของคำขอก่อนหน้าค้างไว้
@@ -118,7 +120,25 @@ export default function RequestStatusPage() {
               <Icon name="checkCircle" size={22} weight="fill" />
               ส่งคำขอแล้ว
             </div>
-            <p className="leading-relaxed opacity-90">เก็บรหัสนี้ไว้ ร้านจะแจ้งราคาทาง LINE OA และอัปเดตที่หน้านี้</p>
+            <p className="leading-relaxed opacity-90">
+              {sentSet.length > 1
+                ? `ส่ง ${sentSet.length} ชิ้นแล้ว แต่ละชิ้นมีรหัสของตัวเอง ร้านแจ้งราคาแยกทีละชิ้นทาง LINE OA`
+                : 'เก็บรหัสนี้ไว้ ร้านจะแจ้งราคาทาง LINE OA และอัปเดตที่หน้านี้'}
+            </p>
+            {sentSet.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {sentSet.map((id, n) => (
+                  <Link
+                    key={id}
+                    to={`/request/${id}?new=1&set=${sentSet.join(',')}`}
+                    replace
+                    className={`rounded-full border px-3 py-1 font-mono text-xs ${id === requestId ? 'border-on-primary-container bg-on-primary-container/10 font-semibold' : 'border-on-primary-container/40'}`}
+                  >
+                    {n + 1}. {id}
+                  </Link>
+                ))}
+              </div>
+            )}
             <div className="border border-dashed border-on-primary-container/40 px-4 py-3 text-center">
               <p className="text-xs opacity-80">รหัสคำขอ</p>
               <p className="mt-1 font-mono text-2xl font-semibold tracking-wider">{requestId}</p>

@@ -182,31 +182,39 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return json(payload)
   }
   if (body.action === 'createRequest' && !f.outdated) {
-    if (body.clientRef && refs[body.clientRef]) return json({ requestId: refs[body.clientRef], duplicate: true })
-    const photos = (body.photos ?? []) as { base64: string }[]
-    if (photos.length === 0) return json({ error: 'invalid', message: 'ต้องแนบรูปอย่างน้อย 1 รูป' })
-    const id = 'REQ-' + Math.random().toString(36).slice(2, 6).toUpperCase()
-    photoMemory.set(
-      id,
-      photos.slice(0, 5).map((p) => `data:image/jpeg;base64,${p.base64}`),
-    )
-    all[id] = {
-      id,
-      createdAt: new Date().toISOString(),
-      country: body.country,
-      title: body.title,
-      link: body.link,
-      photoUrls: [],
-      qty: body.qty,
-      options: body.options,
-      note: body.note,
-      quote: null,
-      status: 'new',
+    type MockItem = { photos?: { base64: string }[]; title?: string; link?: string; qty?: number; options?: string }
+    const items: MockItem[] = Array.isArray(body.items) && body.items.length ? (body.items as MockItem[]) : [body as MockItem]
+    if (body.clientRef && refs[body.clientRef]) {
+      const prev = String(refs[body.clientRef]).split(',')
+      return json({ requestId: prev[0], requestIds: prev, duplicate: true })
     }
+    if (items.some((it) => !it.photos?.length)) return json({ error: 'invalid', message: 'ต้องแนบรูปอย่างน้อย 1 รูป' })
+    const ids = items.map((it) => {
+      const photos = it.photos ?? []
+      const id = 'REQ-' + Math.random().toString(36).slice(2, 6).toUpperCase()
+      photoMemory.set(
+        id,
+        photos.slice(0, 5).map((p) => `data:image/jpeg;base64,${p.base64}`),
+      )
+      all[id] = {
+        id,
+        createdAt: new Date().toISOString(),
+        country: body.country,
+        title: it.title ?? '',
+        link: it.link,
+        photoUrls: [],
+        qty: it.qty ?? 1,
+        options: it.options,
+        note: body.note,
+        quote: null,
+        status: 'new',
+      }
+      console.info('[mock] createRequest', id, `${photos.length} photos`)
+      return id
+    })
     save(all)
-    if (body.clientRef) writeJson(REF_KEY, { ...refs, [body.clientRef]: id })
-    console.info('[mock] createRequest', id, `${photos.length} photos`, photos.map((p) => `${Math.round((p.base64.length * 3) / 4 / 1024)}KB`))
-    return respond({ requestId: id })
+    if (body.clientRef) writeJson(REF_KEY, { ...refs, [body.clientRef]: ids.join(',') })
+    return respond({ requestId: ids[0], requestIds: ids })
   }
   if (body.action === 'acceptRequest' && !f.outdated) {
     const r = all[String(body.requestId ?? '').toUpperCase()]

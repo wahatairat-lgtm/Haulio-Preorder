@@ -116,23 +116,34 @@ export async function fetchRequest(requestId: string): Promise<CustomerRequest |
   return data.request ?? null
 }
 
-export interface NewRequestPayload {
+export interface NewRequestItem {
   photos: { base64: string }[]
   link: string
   title: string
-  note: string
-  country: Category
   qty: number
   options: string
+}
+
+/** ฝากหาหลายชิ้นในครั้งเดียว — แต่ละชิ้นได้ REQ ของตัวเอง ชื่อ LINE / เบอร์ / ประเทศ / หมายเหตุใช้ร่วมกัน */
+export interface NewRequestPayload {
+  items: NewRequestItem[]
+  note: string
+  country: Category
   lineName: string
   phone: string
   clientRef: string
 }
 
-export async function submitRequest(payload: NewRequestPayload): Promise<string> {
-  const data = await postJson<{ requestId?: string }>({ action: 'createRequest', ...payload, ...getAttribution() })
-  if (!data.requestId) throw new ApiError('server')
-  return data.requestId
+/** คืนรหัสคำขอตามลำดับชิ้น */
+export async function submitRequest(payload: NewRequestPayload): Promise<string[]> {
+  // ชิ้นเดียวส่งแบบเดิมด้วย — Apps Script เวอร์ชันก่อนหน้า (ยังไม่ deploy ใหม่) ยังรับได้
+  const single = payload.items.length === 1 ? payload.items[0] : {}
+  const data = await postJson<{ requestId?: string; requestIds?: string[] }>({ action: 'createRequest', ...single, ...payload, ...getAttribution() })
+  const ids = Array.isArray(data.requestIds) && data.requestIds.length ? data.requestIds : data.requestId ? [data.requestId] : []
+  if (ids.length === 0) throw new ApiError('server')
+  // เซิร์ฟเวอร์เก่าไม่รู้จัก items → สร้างแค่ชิ้นแรก
+  if (ids.length < payload.items.length) throw new ApiError('outdated')
+  return ids
 }
 
 export interface AcceptResult {

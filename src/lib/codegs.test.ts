@@ -373,6 +373,44 @@ test('Code.gs: createRequest validates, dedupes by clientRef, creates tab + fold
   assert.match(String(r3.message), /LINE/)
 })
 
+test('Code.gs: createRequest with several items → one REQ per item, shared contact, one LINE alert, dedupe', () => {
+  const w = world()
+  w.props.LINE_CHANNEL_TOKEN = 'tok'
+  w.props.LINE_ADMIN_TO = 'Uadmin1'
+  const api = load(w)
+  const item = (title: string, n = 1) => ({ title, photos: Array(n).fill({ base64: 'AAA' }), qty: 2, options: 'M', link: '' })
+  const body = { action: 'createRequest', items: [item('HUMAN MADE cap'), item('Montbell socks', 2), item('Ippodo matcha')], country: 'jp', note: 'ด่วน', lineName: 'mai', phone: '0812345678', clientRef: 'ref-multi-0001' }
+  // ตรวจทีละชิ้น + จำกัดจำนวน
+  assert.match(String(api.post({ ...body, items: [item('a'), { ...item('b'), photos: [] }] }).message), /ชิ้นที่ 2/)
+  assert.match(String(api.post({ ...body, items: [item('a'), { ...item(' ') }] }).message), /ชิ้นที่ 2/)
+  assert.equal(api.post({ ...body, items: Array(6).fill(item('x')) }).error, 'invalid')
+  assert.equal(api.post({ ...body, items: [item('a', 5), item('b', 5), item('c', 1)] }).error, 'invalid') // รูปรวมเกิน 10
+  const before = w.sheets.Requests.rows.length
+  const r = api.post(body)
+  const ids = r.requestIds as string[]
+  assert.equal(ids.length, 3)
+  assert.equal(r.requestId, ids[0])
+  assert.equal(new Set(ids).size, 3)
+  const sheet = w.sheets.Requests
+  const head = sheet.rows[0] as string[]
+  const rows = sheet.rows.slice(before)
+  assert.equal(rows.length, 3)
+  const col = (row: unknown[], k: string) => row[head.indexOf(k)]
+  assert.deepEqual(rows.map((x) => col(x, 'title')), ['HUMAN MADE cap', 'Montbell socks', 'Ippodo matcha'])
+  assert.deepEqual(rows.map((x) => col(x, 'lineName')), ['mai', 'mai', 'mai'])
+  assert.deepEqual(rows.map((x) => col(x, 'clientRef')), ['ref-multi-0001#1', 'ref-multi-0001#2', 'ref-multi-0001#3'])
+  assert.equal(String(col(rows[1], 'photoUrls')).split(', ').length, 2)
+  assert.match(String(col(rows[0], 'adminNote')), /ชุดเดียวกัน 1\/3/)
+  assert.equal(w.pushes?.length, 1) // แจ้งรวมครั้งเดียว
+  ids.forEach((id) => assert.match(w.pushes![0].text, new RegExp(id)))
+  assert.equal(w.pushes![0].images.length, 3) // รูปแรกของแต่ละชิ้น
+  // กดซ้ำหลังเน็ตหลุด → รหัสเดิมครบทุกชิ้น ไม่สร้างแถวเพิ่ม ไม่แจ้งซ้ำ
+  const again = api.post(body)
+  assert.deepEqual(again.requestIds, ids)
+  assert.equal(sheet.rows.length, before + 3)
+  assert.equal(w.pushes?.length, 1)
+})
+
 test('Code.gs: onEdit re-quote after expiry starts a new validity window', () => {
   const w = world()
   const api = load(w)
@@ -404,7 +442,8 @@ test('Code.gs: LINE alert to admin on new order / request, none on retry or when
   api.post({ ...order(), clientRef: 'ref-order-0002' }) // กดซ้ำ → ไม่แจ้งซ้ำ
   assert.equal(w.pushes?.length, 2)
   const req = api.post({ action: 'createRequest', photos: [{ base64: 'AAA' }], title: 'Hand cream', country: 'jp', qty: 1, lineName: 'mai', phone: '0812345678', clientRef: 'ref-req-notify1' })
-  assert.match(w.pushes![2].text, new RegExp('ฝากหาใหม่ ' + req.requestId))
+  assert.match(w.pushes![2].text, /ฝากหาใหม่/)
+  assert.match(w.pushes![2].text, new RegExp(String(req.requestId)))
   assert.equal(w.pushes![2].images.length, 1) // รูปสินค้าที่ลูกค้าแนบ
   // LINE ล่ม → ออเดอร์ยังสำเร็จ
   w.pushStatus = 401

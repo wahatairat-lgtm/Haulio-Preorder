@@ -587,48 +587,74 @@ function newRequestId(existing) {
   throw new Error('cannot allocate request id')
 }
 
+// ฝากหาหลายชิ้นในครั้งเดียว: body.items = [{ title, link, qty, options, photos }] (ไม่มี items = ชิ้นเดียวแบบเดิม)
+// แต่ละชิ้นได้ REQ ของตัวเอง (คิดราคา/ยืนยันแยกกันได้) ใช้ชื่อ LINE / เบอร์ / ประเทศ / หมายเหตุร่วมกัน
+const MAX_REQUEST_ITEMS = 5
+const MAX_REQUEST_PHOTOS_TOTAL = 10
+
+function requestItems(body) {
+  if (Array.isArray(body.items) && body.items.length) return body.items
+  return [{ title: body.title, link: body.link, qty: body.qty, options: body.options, photos: body.photos }]
+}
+
 function createRequest(body) {
-  const photos = Array.isArray(body.photos) ? body.photos : []
-  if (photos.length === 0) return invalid('ต้องแนบรูปอย่างน้อย 1 รูป')
-  if (photos.length > MAX_PHOTOS) return invalid('แนบรูปได้สูงสุด ' + MAX_PHOTOS + ' รูป')
-  for (let i = 0; i < photos.length; i++) {
-    const b = String((photos[i] && photos[i].base64) || '')
-    if (!b) return invalid('รูปที่ ' + (i + 1) + ' เสีย ลองแนบใหม่')
-    if (b.length > MAX_PHOTO_BASE64) return invalid('รูปที่ ' + (i + 1) + ' ใหญ่เกินไป ลองแนบใหม่')
+  const items = requestItems(body)
+  if (items.length > MAX_REQUEST_ITEMS) return invalid('ฝากหาได้ครั้งละไม่เกิน ' + MAX_REQUEST_ITEMS + ' ชิ้น')
+  let totalPhotos = 0
+  for (let n = 0; n < items.length; n++) {
+    const it = items[n] || {}
+    const label = items.length > 1 ? 'ชิ้นที่ ' + (n + 1) + ': ' : ''
+    const photos = Array.isArray(it.photos) ? it.photos : []
+    if (photos.length === 0) return invalid(label + 'ต้องแนบรูปอย่างน้อย 1 รูป')
+    if (photos.length > MAX_PHOTOS) return invalid(label + 'แนบรูปได้สูงสุด ' + MAX_PHOTOS + ' รูป')
+    for (let i = 0; i < photos.length; i++) {
+      const b = String((photos[i] && photos[i].base64) || '')
+      if (!b) return invalid(label + 'รูปที่ ' + (i + 1) + ' เสีย ลองแนบใหม่')
+      if (b.length > MAX_PHOTO_BASE64) return invalid(label + 'รูปที่ ' + (i + 1) + ' ใหญ่เกินไป ลองแนบใหม่')
+    }
+    totalPhotos += photos.length
+    if (!String(it.title || '').trim()) return invalid(label + 'กรอกชื่อสินค้า / แบรนด์')
   }
-  if (!String(body.title || '').trim()) return invalid('กรอกชื่อสินค้า / แบรนด์')
+  if (totalPhotos > MAX_REQUEST_PHOTOS_TOTAL) return invalid('แนบรูปรวมได้สูงสุด ' + MAX_REQUEST_PHOTOS_TOTAL + ' รูปต่อครั้ง')
   if (!String(body.lineName || '').trim() || !String(body.phone || '').trim()) return invalid('กรอกชื่อ LINE และเบอร์โทรศัพท์')
   const clientRef = cleanRef(body.clientRef)
+  // ชิ้นเดียว = clientRef เดิม (เข้ากับข้อมูลเก่า) · หลายชิ้น = clientRef#1, #2, ...
+  const refOf = (n) => (clientRef && items.length > 1 ? clientRef + '#' + (n + 1) : clientRef)
 
   // กดซ้ำหลังเน็ตหลุด → คืนรหัสเดิม ไม่อัปโหลดรูปซ้ำ
   if (clientRef) {
     const sheet = requestsSheet(null, false)
     if (sheet) {
-      const idx = headerIndex(sheet)
-      const existing = findByClientRef(sheet, idx.clientRef, idx.requestId, clientRef)
-      if (existing) return { requestId: existing, duplicate: true }
+      const prev = existingRequestIds(sheet, items.length, refOf)
+      if (prev) return { requestId: prev[0], requestIds: prev, duplicate: true }
     }
   }
 
   // อัปโหลดรูปก่อนเข้า lock (ช้า ไม่ควรขวางคนอื่น) ตั้งชื่อชั่วคราว แล้วค่อยเปลี่ยนเป็นรหัสคำขอ
-  const tempKey = clientRef || Utilities.getUuid()
-  const files = []
-  photos.forEach((p, i) => {
-    try {
-      files.push(saveRequestPhoto(p.base64, tempKey, i + 1))
-    } catch (err) {
-      console.error('request photo upload failed', tempKey, i + 1, err)
-    }
+  const baseKey = clientRef || Utilities.getUuid()
+  const filesByItem = items.map((it, n) => {
+    const files = []
+    it.photos.forEach((p, i) => {
+      try {
+        files.push(saveRequestPhoto(p.base64, baseKey + '_' + (n + 1), i + 1))
+      } catch (err) {
+        console.error('request photo upload failed', baseKey, n + 1, i + 1, err)
+      }
+    })
+    return files
   })
-  if (files.length === 0) {
+  const allFiles = [].concat.apply([], filesByItem)
+  const missing = filesByItem.findIndex((f) => f.length === 0)
+  if (missing >= 0) {
+    allFiles.forEach((f) => f.setTrashed(true))
     return { error: 'server', message: 'อัปโหลดรูปไม่สำเร็จ ลองส่งอีกครั้ง หรือส่งรูปทาง LINE OA' }
   }
 
   const result = withLock(() => {
     const sheet = requestsSheet()
     const idx = ensureHeaders(sheet, ['clientRef'].concat(ATTR_KEYS))
-    const existingRef = findByClientRef(sheet, idx.clientRef, idx.requestId, clientRef)
-    if (existingRef) return { requestId: existingRef, duplicate: true }
+    const prev = existingRequestIds(sheet, items.length, refOf)
+    if (prev) return { requestId: prev[0], requestIds: prev, duplicate: true }
 
     const existing = {}
     if (sheet.getLastRow() > 1) {
@@ -637,48 +663,76 @@ function createRequest(body) {
         .getValues()
         .forEach((r) => (existing[String(r[0]).trim().toUpperCase()] = true))
     }
-    const requestId = newRequestId(existing)
     const note = cleanText(body.note, 1000)
-    const values = {
-      requestId: requestId,
-      createdAt: new Date(),
-      customerName: cleanText(body.customerName, 100),
-      lineName: cleanText(body.lineName, 100),
-      phone: "'" + String(body.phone || '').replace(/[^\d+]/g, '').slice(0, 16), // ' นำหน้า ให้ชีตเก็บเลข 0 ตัวแรกไว้
-      country: body.country === 'jp' ? 'jp' : 'kr',
-      title: cleanText(body.title, 200),
-      link: /^https?:\/\//i.test(String(body.link || '').trim()) ? String(body.link).trim().slice(0, 500) : '',
-      photoUrls: files.map((f) => photoUrl(f)).join(', '),
-      qty: Math.min(99, Math.max(1, Math.floor(Number(body.qty)) || 1)),
-      options: cleanText(body.options, 200),
-      note: note,
-      status: 'new',
-      adminNote: files.length < photos.length ? 'รูปอัปโหลดได้ ' + files.length + '/' + photos.length : '',
-      clientRef: clientRef,
-    }
-    ATTR_KEYS.forEach((k) => (values[k] = cleanAttr(body[k])))
-    const row = new Array(sheet.getLastColumn()).fill('')
-    Object.keys(values).forEach((k) => {
-      if (idx[k] !== undefined) row[idx[k]] = values[k]
+    const ids = items.map((it, n) => {
+      const requestId = newRequestId(existing)
+      existing[requestId] = true
+      const files = filesByItem[n]
+      const values = {
+        requestId: requestId,
+        createdAt: new Date(),
+        customerName: cleanText(body.customerName, 100),
+        lineName: cleanText(body.lineName, 100),
+        phone: "'" + String(body.phone || '').replace(/[^\d+]/g, '').slice(0, 16), // ' นำหน้า ให้ชีตเก็บเลข 0 ตัวแรกไว้
+        country: body.country === 'jp' ? 'jp' : 'kr',
+        title: cleanText(it.title, 200),
+        link: /^https?:\/\//i.test(String(it.link || '').trim()) ? String(it.link).trim().slice(0, 500) : '',
+        photoUrls: files.map((f) => photoUrl(f)).join(', '),
+        qty: Math.min(99, Math.max(1, Math.floor(Number(it.qty)) || 1)),
+        options: cleanText(it.options, 200),
+        note: note,
+        status: 'new',
+        adminNote: [
+          items.length > 1 ? 'ชุดเดียวกัน ' + (n + 1) + '/' + items.length : '',
+          files.length < it.photos.length ? 'รูปอัปโหลดได้ ' + files.length + '/' + it.photos.length : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        clientRef: refOf(n),
+      }
+      ATTR_KEYS.forEach((k) => (values[k] = cleanAttr(body[k])))
+      const row = new Array(sheet.getLastColumn()).fill('')
+      Object.keys(values).forEach((k) => {
+        if (idx[k] !== undefined) row[idx[k]] = values[k]
+      })
+      sheet.appendRow(row)
+      return requestId
     })
-    sheet.appendRow(row)
-    return { requestId: requestId }
+    return { requestId: ids[0], requestIds: ids }
   })
 
   if (result.duplicate) {
     // อีกคำขอที่มาพร้อมกันบันทึกไปแล้ว — ทิ้งรูปชุดนี้
-    files.forEach((f) => f.setTrashed(true))
+    allFiles.forEach((f) => f.setTrashed(true))
   } else {
-    notifyAdmin(newRequestMessage(result.requestId, body, files.length), files.map(lineImageUrl))
-    files.forEach((f, i) => {
-      try {
-        f.setName(result.requestId + '_' + (i + 1) + '.jpg')
-      } catch (err) {
-        // ชื่อไฟล์ไม่สำคัญ
-      }
+    notifyAdmin(
+      newRequestMessage(result.requestIds, body, items, filesByItem),
+      filesByItem.map((f) => f[0]).filter(Boolean).map(lineImageUrl),
+    )
+    filesByItem.forEach((files, n) => {
+      files.forEach((f, i) => {
+        try {
+          f.setName(result.requestIds[n] + '_' + (i + 1) + '.jpg')
+        } catch (err) {
+          // ชื่อไฟล์ไม่สำคัญ
+        }
+      })
     })
   }
   return result
+}
+
+/** รหัสคำขอเดิมของ clientRef นี้ (ครบทุกชิ้น) หรือ null */
+function existingRequestIds(sheet, count, refOf) {
+  if (!refOf(0)) return null
+  const idx = headerIndex(sheet)
+  const ids = []
+  for (let n = 0; n < count; n++) {
+    const id = findByClientRef(sheet, idx.clientRef, idx.requestId, refOf(n))
+    if (!id) return n === 0 ? null : ids.length ? ids : null
+    ids.push(id)
+  }
+  return ids
 }
 
 function saveRequestPhoto(base64, key, n) {
@@ -927,11 +981,20 @@ function newOrderMessage(orderId, body, items, slipUrl, flags) {
     .join('\n')
 }
 
-function newRequestMessage(requestId, body, photoCount) {
+function newRequestMessage(requestIds, body, items, filesByItem) {
+  const lines = items.map((it, n) => {
+    const qty = Math.min(99, Math.max(1, Math.floor(Number(it.qty)) || 1))
+    return (
+      (items.length > 1 ? (n + 1) + '. ' : '') +
+      requestIds[n] + ' · ' + cleanText(it.title, 80) + ' ×' + qty +
+      (it.options ? ' (' + cleanText(it.options, 40) + ')' : '') +
+      ' · รูป ' + filesByItem[n].length
+    )
+  })
   return [
-    '📷 ฝากหาใหม่ ' + requestId,
-    cleanText(body.title, 100) + ' ×' + (Math.min(99, Math.max(1, Math.floor(Number(body.qty)) || 1))) + (body.options ? ' (' + cleanText(body.options, 60) + ')' : ''),
-    'LINE: ' + cleanText(body.lineName, 60) + ' · รูป ' + photoCount + ' รูป',
+    '📷 ฝากหาใหม่' + (items.length > 1 ? ' ' + items.length + ' ชิ้น' : ''),
+    lines.join('\n'),
+    'LINE: ' + cleanText(body.lineName, 60),
     'ใส่ originPrice + weightKg แล้วแจ้งราคาใน 24 ชม. → แท็บ Requests: ' + sheetLink(),
   ].join('\n')
 }
