@@ -223,7 +223,7 @@ test('Code.gs: createOrder appends with legacy columns, adds clientRef/flags hea
   assert.match(String(r1.orderId), /^HL[0-9A-F]{8}$/)
   assert.equal(r1.slipSaved, true)
   const sheet = w.sheets.Orders
-  assert.deepEqual(sheet.rows[0].slice(10), ['lineId', 'clientRef', 'flags'])
+  assert.deepEqual(sheet.rows[0].slice(10), ['lineId', 'clientRef', 'flags', 'trackingNo', 'adminNote'])
   const row = sheet.rows[2]
   assert.equal(row[3], "'0812345678")
   assert.equal(row[10], 'mai')
@@ -277,6 +277,22 @@ test('Code.gs: createOrder rejects unusable payloads, survives Drive failure, bu
   w.lockFree = false
   api = load(w)
   assert.deepEqual(api.post(order({ clientRef: 'ref-order-0004' })), { error: 'busy' })
+})
+
+test('Code.gs: findOrder shows trackingNo but never adminNote', () => {
+  const w = world()
+  const api = load(w)
+  const { orderId } = api.post(order()) as { orderId: string }
+  const sheet = w.sheets.Orders
+  const head = sheet.rows[0] as string[]
+  const row = sheet.rows.at(-1)!
+  row[head.indexOf('trackingNo')] = ' TH1234567890 '
+  row[head.indexOf('adminNote')] = 'คืนเงิน K01 ของหมด'
+  row[head.indexOf('status')] = 'shipped'
+  const o = api.get({ type: 'order', id: orderId }).order as Record<string, unknown>
+  assert.equal(o.trackingNo, 'TH1234567890')
+  assert.equal(o.status, 'shipped')
+  assert.ok(!JSON.stringify(o).includes('คืนเงิน'))
 })
 
 test('Code.gs: findOrder is case-insensitive and hides address / full phone', () => {

@@ -20,6 +20,7 @@ export default function TrackOrderPage() {
   const [order, setOrder] = useState<Order | null | undefined>(undefined)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
   const seq = useRef(0)
   const navigate = useNavigate()
 
@@ -54,6 +55,16 @@ export default function TrackOrderPage() {
     if (orderId) lookup(orderId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ค้นครั้งเดียวตอนเปิดจากลิงก์ ?order=
   }, [])
+
+  async function copyTracking(no: string) {
+    try {
+      await navigator.clipboard.writeText(no)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // clipboard ใช้ไม่ได้ — ลูกค้าจดเองได้
+    }
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -113,6 +124,17 @@ export default function TrackOrderPage() {
                     </li>
                   ))}
                 </ol>
+              )}
+              {order.trackingNo && (
+                <div className="flex items-center justify-between gap-2 border-t border-outline-variant pt-3">
+                  <div className="min-w-0">
+                    <p className="text-xs text-on-surface-variant">เลขพัสดุ</p>
+                    <p className="truncate font-mono text-base font-semibold tracking-wider text-on-surface">{order.trackingNo}</p>
+                  </div>
+                  <Button variant="text" className="h-8 flex-none px-3" onClick={() => copyTracking(order.trackingNo!)}>
+                    {copied ? 'คัดลอกแล้ว' : 'คัดลอก'}
+                  </Button>
+                </div>
               )}
             </Card>
 

@@ -18,15 +18,17 @@
  *   mockProduct('K01', { available: false })  แก้สินค้าในร้าน (ตะกร้าค้าง) · mockProduct('K01', null) ลบสินค้า
  *   mockExpire('REQ-DEMO', 20)      ให้ราคาหมดอายุในอีก 20 วินาที (เปิดหน้าค้างไว้)
  *   mockStatus('REQ-DEMO', 'ordered')  เปลี่ยนสถานะคำขอ (เหมือนแอดมินแก้ในชีต)
+ *   mockShip('HLMOCKXXXX', 'TH1234567890')  ออเดอร์ส่งแล้วพร้อมเลขพัสดุ (ดูที่ #/track)
  */
 import { DEFAULT_PRICING, quotePrice } from './pricing'
-import type { CustomerRequest, Product, RequestStatus } from '../types'
+import type { CustomerRequest, Order, Product, RequestStatus } from '../types'
 
 const BASE = import.meta.env.BASE_URL
 const STORE = 'haulio-mock-requests'
 const FAIL_KEY = 'haulio-mock-fail'
 const PRODUCT_KEY = 'haulio-mock-products'
 const REF_KEY = 'haulio-mock-refs'
+const ORDER_KEY = 'haulio-mock-orders'
 
 interface FailConfig {
   outdated?: boolean
@@ -158,7 +160,10 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const type = params.get('type')
     if (type === 'products') return json(products())
     if (type === 'settings') return json(f.blankSettings ? BLANK_SETTINGS : SETTINGS)
-    if (type === 'order') return json({ order: null })
+    if (type === 'order') {
+      const o = readJson<Record<string, Order>>(ORDER_KEY, {})[(params.get('id') ?? '').trim().toUpperCase()]
+      return json({ order: o ?? null })
+    }
     if (type === 'request' && !f.outdated) {
       const r = all[(params.get('id') ?? '').trim().toUpperCase()]
       return json({ request: r ? publicView(r) : null })
@@ -220,6 +225,10 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     save(all)
     const orderId = 'HLMOCK' + Math.random().toString(36).slice(2, 6).toUpperCase()
     if (body.clientRef) writeJson(REF_KEY, { ...refs, [body.clientRef]: orderId })
+    writeJson(ORDER_KEY, {
+      ...readJson(ORDER_KEY, {}),
+      [orderId]: { id: orderId, items: body.items, total: body.total, customerName: '', customerPhone: '', address: '', slipUrl: '', status: 'pending', createdAt: new Date().toISOString(), trackingNo: '' },
+    })
     console.info('[mock] createOrder', orderId, body.items.length, 'lines', body.total)
     return respond({ orderId, slipSaved: !f.slipFail })
   }
@@ -262,6 +271,15 @@ g.mockStatus = (id: string, status: RequestStatus) => {
   return status
 }
 
+/** console helper: ออเดอร์ส่งแล้ว + เลขพัสดุ (เหมือนแอดมินกรอก status = shipped, trackingNo) */
+g.mockShip = (orderId: string, trackingNo: string) => {
+  const all = readJson<Record<string, Order>>(ORDER_KEY, {})
+  if (!all[orderId]) return 'not found'
+  all[orderId] = { ...all[orderId], status: 'shipped', trackingNo }
+  writeJson(ORDER_KEY, all)
+  return all[orderId]
+}
+
 /** console helper: แจ้งราคาคำขอ (เหมือนแอดมินกรอก originPrice/weightKg แล้วตั้ง status = quoted) */
 g.mockQuote = (id: string, originPrice: number, weightKg = 0.1) => {
   const all = load()
@@ -280,6 +298,7 @@ g.mockReset = () => {
   localStorage.removeItem(FAIL_KEY)
   localStorage.removeItem(PRODUCT_KEY)
   localStorage.removeItem(REF_KEY)
+  localStorage.removeItem(ORDER_KEY)
   return Object.keys(load())
 }
 

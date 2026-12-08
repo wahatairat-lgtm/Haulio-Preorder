@@ -17,10 +17,12 @@ const REQUEST_STATUSES = ['new', 'quoted', 'accepted', 'ordered', 'unavailable',
 
 // แท็บ Orders: 11 คอลัมน์แรกเขียนตามตำแหน่งเดิม (ห้ามสลับ) — 2 คอลัมน์หลังระบบเติมหัวให้เองถ้ายังไม่มี
 //   clientRef = กันออเดอร์ซ้ำ · flags = เรื่องที่แอดมินต้องตรวจ (ราคาไม่ตรง / สินค้าหมด / ฝากหาหมดอายุ / สลิปอัปโหลดไม่ได้)
+//   (คอลัมน์หลังจากนี้ระบบเติมหัวให้เองเช่นกัน ดู ORDER_EXTRA_HEADERS)
 const ORDER_LEGACY_HEADERS = [
   'orderId', 'createdAt', 'customerName', 'customerPhone', 'address', 'note', 'itemsJson', 'total', 'slipUrl', 'status', 'lineId',
 ]
-const ORDER_EXTRA_HEADERS = ['clientRef', 'flags']
+// trackingNo = เลขพัสดุ (แอดมินกรอก, ลูกค้าเห็นที่ #/track) · adminNote = โน้ตภายใน (คืนเงินรายการ/ส่งช้า ฯลฯ — ลูกค้าไม่เห็น)
+const ORDER_EXTRA_HEADERS = ['clientRef', 'flags', 'trackingNo', 'adminNote']
 
 const MAX_PHOTOS = 5
 const MAX_PHOTO_BASE64 = 2800000 // ≈ 2 MB ต่อรูป (แอปบีบเหลือ ≤ 1 MB แล้ว — กันคนยิง API ตรง)
@@ -311,6 +313,7 @@ function findOrder(orderId) {
     slipUrl: '',
     status: String(match.status || 'pending').trim(),
     createdAt: match.createdAt,
+    trackingNo: String(match.trackingNo || '').trim(),
   }
 }
 

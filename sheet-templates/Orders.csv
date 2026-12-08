@@ -1,1 +1,1 @@
-orderId,createdAt,customerName,customerPhone,address,note,itemsJson,total,slipUrl,status
+orderId,createdAt,customerName,customerPhone,address,note,itemsJson,total,slipUrl,status,lineId,clientRef,flags,trackingNo,adminNote

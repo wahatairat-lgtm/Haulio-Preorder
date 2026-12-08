@@ -43,6 +43,8 @@ export interface Order {
   slipUrl: string
   status: OrderStatus
   createdAt: string
+  /** เลขพัสดุ (แอดมินกรอกในแท็บ Orders) */
+  trackingNo?: string
 }
 
 export interface BankInfo {

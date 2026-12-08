@@ -24,8 +24,13 @@ id | name | category | price | imageUrl | description | deadline | variants | av
 **แท็บ `Orders`** หัวตาราง (ระบบเติมแถวให้อัตโนมัติ ไม่ต้องพิมพ์เอง):
 
 ```
-orderId | createdAt | customerName | customerPhone | address | note | itemsJson | total | slipUrl | status
+orderId | createdAt | customerName | customerPhone | address | note | itemsJson | total | slipUrl | status | lineId | clientRef | flags | trackingNo | adminNote
 ```
+
+11 คอลัมน์แรกห้ามสลับลำดับ (สคริปต์เขียนตามตำแหน่ง) · คอลัมน์ `lineId` ถึง `adminNote` สคริปต์เติมหัวให้เองตอนมีออเดอร์แรกหลัง redeploy
+- `flags` — สคริปต์เขียนเรื่องที่ต้องตรวจ (ราคาในตะกร้าไม่ตรง / สินค้าหมด / ฝากหาหมดอายุก่อนจ่าย / สลิปอัปโหลดไม่สำเร็จ)
+- `trackingNo` — แอดมินกรอกเลขพัสดุ ลูกค้าเห็นที่หน้า "เช็คสถานะ"
+- `adminNote` — โน้ตภายใน (เช่น คืนเงินรายการที่ของหมด, ส่งช้า) ลูกค้าไม่เห็น
 
 แอดมินตรวจออเดอร์ที่นี่ — เปิดลิงก์ `slipUrl` ดูรูปสลิป แล้วพิมพ์ในช่อง `status` เป็น `paid` (ยืนยันแล้ว) / `rejected` (สลิปไม่ถูกต้อง) / `shipped` (จัดส่งแล้ว) / `done` (สำเร็จ) — ค่าเริ่มต้นตอนสั่งซื้อคือ `pending`
 
