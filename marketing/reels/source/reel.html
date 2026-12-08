@@ -49,10 +49,11 @@
 <script>
 const q = new URLSearchParams(location.search); const V = q.get('v') || 'A';
 const P = (id) => `assets/products/${id}.jpg`;
-const FOOT = '<div class="foot"><span>ปิดรับ 17 ต.ค.</span><span>ส่ง 19 ต.ค.</span></div>';
+const ROUND = V === 'J' ? ['ปิดรับ 2 ม.ค.', 'ร้านสั่ง 5 ม.ค.'] : ['ปิดรับ 17 ต.ค.', 'ส่ง 19 ต.ค.'];
+const FOOT = `<div class="foot"><span>${ROUND[0]}</span><span>${ROUND[1]}</span></div>`;
 const logo = '<img class="brand" src="assets/logo.jpg" />';
 const product = (s) => `<section class="scene paper" data-d="${s.d}">${logo}<div class="safe"><div class="photoWrap"><div class="photo"><img src="${P(s.id)}"/></div><div class="sticker">฿${s.price}</div></div><div class="brandname">${s.brand}</div><div class="name">${s.name}</div><div class="tag">${s.tag}</div>${s.claim ? `<div class="claim">${s.claim}</div>` : ''}</div>${FOOT}</section>`;
-const hook = (s) => `<section class="scene kraft" data-d="${s.d}">${logo}<div class="safe"><div class="kick">${s.kick}</div><div class="big">${s.l1}<br>${s.l2}</div>${s.pill ? `<div class="pill">${s.pill}</div>` : ''}</div><div class="label"><span>ปิดรับ 17 ต.ค.</span><span>ส่ง 19 ต.ค.</span></div></section>`;
+const hook = (s) => `<section class="scene kraft" data-d="${s.d}">${logo}<div class="safe"><div class="kick">${s.kick}</div><div class="big">${s.l1}<br>${s.l2}</div>${s.pill ? `<div class="pill">${s.pill}</div>` : ''}</div><div class="label"><span>${ROUND[0]}</span><span>${ROUND[1]}</span></div></section>`;
 const cta = (s) => `<section class="scene maroon" data-d="${s.d}">${logo}<div class="safe"><div class="cta">${s.l1}<br>${s.l2}</div><div class="btn">${s.btn}</div></div>${FOOT}</section>`;
 const P1 = (d,id,brand,name,price,tag,claim) => product({d,id,brand,name,price,tag,claim});
 
@@ -75,6 +76,12 @@ const SCENES = {
        P1(2.8,'K07','rom&nd','Juicy Lasting Tint',290,'ลิปทินท์'),
        P1(2.8,'K12','TIRTIR','Mask Fit Red Cushion',790,'คุชชั่น'),
        cta({d:2.4,l1:'เลือกสีได้',l2:'ในลิงก์ไบโอ',btn:'ร้าน Haulio'}) ],
+  J: [ hook({d:2.2,kick:'พรีออเดอร์ญี่ปุ่น 🇯🇵',l1:'ของญี่ปุ่น',l2:'เข้าร้านแล้ว',pill:'60+ ชิ้น'}),
+       P1(2.0,'MT05','Itohkyuemon · Uji','Uji Matcha Uji Midori 20g',690,'มัทฉะอูจิ'),
+       P1(2.0,'J05','HUMAN MADE','Carabiner',590,'ร้านทางการญี่ปุ่น'),
+       P1(2.0,'J18','Snow Peak','Ti Sierra Cup',"1,290",'FUKUYAMA Limited'),
+       P1(2.0,'J31','Hobonichi','Techo 2027 A6',"1,690",'แพลนเนอร์ 2027'),
+       cta({d:2.2,l1:'ปิดรับ 2 ม.ค.',l2:'ลิงก์ในไบโอ',btn:'ร้าน Haulio'}) ],
   E: [ hook({d:2.4,kick:'สกินแคร์เกาหลี',l1:'แพ็กคู่',l2:'หยิบเข้าตะกร้า',pill:'ถึง 17 ต.ค.'}),
        P1(2.8,'K20','Torriden','DIVE-IN Serum 50ml x2',1290,'เซ็ตเซรั่ม'),
        P1(2.8,'K21','Beauty of Joseon','Relief Sun แพ็กคู่',890,'กันแดด'),
@@ -87,6 +94,7 @@ function flavors(){
 }
 const list = SCENES[V].map(s => s === 'FLAVORS' ? flavors() : s);
 document.getElementById('stage').innerHTML = list.join('');
+if (q.get('only') !== null) { document.querySelectorAll('.scene').forEach((x,i)=>{ x.style.transition='none'; if (i===+q.get('only')) x.classList.add('on'); }); }
 const scenes = [...document.querySelectorAll('.scene')];
 window.TOTAL = scenes.reduce((a,s)=>a+parseFloat(s.dataset.d),0);
 window.start = function(){
