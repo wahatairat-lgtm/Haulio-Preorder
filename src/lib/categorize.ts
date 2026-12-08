@@ -7,9 +7,8 @@ export interface ProductType {
   test: RegExp
 }
 
-// เรียงตามลำดับความสำคัญของการจับคู่ (อันบนชนะ) — สินค้าที่ไม่เข้าเลยถือเป็น "สกินแคร์"
+// เรียงตามลำดับความสำคัญของการจับคู่ (อันบนชนะ) — สินค้าที่ไม่เข้าเลยถือเป็น "สกินแคร์ & กันแดด" (รวมกันเป็น chip เดียว)
 const RULES: ProductType[] = [
-  { label: 'กันแดด', keywords: 'sunscreen sun uv spf กันแดด', test: /sunscreen|\bsun\b|\buv\b|spf/ },
   { label: 'เมคอัพ', keywords: 'makeup cosmetic เมคอัพ เครื่องสำอาง', test: /tint|cushion|foundation|lip(stick|\b)/ },
   { label: 'อาหารเสริม', keywords: 'supplement vitamin วิตามิน อาหารเสริม', test: /tablet|supplement|yakult|gummy|vitamin/ },
   { label: 'โปรตีน & เฮลตี้', keywords: 'protein shake bar healthy snack diet โปรตีน เฮลตี้ ไดเอท', test: /protein|crunt|delight project/ },
@@ -20,8 +19,8 @@ const RULES: ProductType[] = [
   { label: 'แฟชั่น', keywords: 'fashion apparel clothes แฟชั่น', test: /human made|\bfam\b|sock|t-shirt|\btee\b|\bcap\b|key ring|twill|matin kim|girbaud|stand oil|\bemis\b|kirsh|covernat|thisisneverthat|mahagrid|\bosoi\b|\blmc\b|wallet|\bbag\b|hoodie|sweatshirt/ },
 ]
 const DEFAULT: ProductType = {
-  label: 'สกินแคร์',
-  keywords: 'skincare skin care beauty cosmetic สกินแคร์ บำรุงผิว ความงาม',
+  label: 'สกินแคร์ & กันแดด',
+  keywords: 'skincare skin care beauty cosmetic sunscreen sun uv spf สกินแคร์ บำรุงผิว ความงาม กันแดด',
   test: /./,
 }
 

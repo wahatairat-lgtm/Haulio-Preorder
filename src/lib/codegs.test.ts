@@ -59,6 +59,8 @@ interface World {
   lockFree: boolean
   driveBroken: boolean
   props: Record<string, string>
+  pushes?: { url: string; to: string; text: string; auth: string }[]
+  pushStatus?: number
 }
 
 function load(world: World) {
@@ -117,6 +119,14 @@ function load(world: World) {
         const t = new Date(d.getTime() + 7 * 3600_000)
         const p = (n: number) => String(n).padStart(2, '0')
         return fmt === 'yyyy-MM-dd' ? `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}` : t.toISOString()
+      },
+    },
+    UrlFetchApp: {
+      fetch: (url: string, opt: { payload: string; headers: Record<string, string> }) => {
+        const p = JSON.parse(opt.payload)
+        ;(world.pushes ??= []).push({ url, to: p.to, text: p.messages[0].text, auth: opt.headers.Authorization })
+        const code = world.pushStatus ?? 200
+        return { getResponseCode: () => code, getContentText: () => (code === 200 ? '{}' : '{"message":"bad token"}') }
       },
     },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s: string) => ({ setMimeType: () => JSON.parse(s) }) },
@@ -374,4 +384,27 @@ test('Code.gs: onEdit re-quote after expiry starts a new validity window', () =>
   const exp = sheet.rows[2][head.indexOf('quoteExpiresAt')] as Date
   assert.ok(exp.getTime() > Date.now() + 40 * HOUR)
   assert.equal((api.get({ type: 'request', id: 'REQ-OLD1' }).request as { status: string }).status, 'quoted')
+})
+
+test('Code.gs: LINE alert to admin on new order / request, none on retry or when not configured', () => {
+  const w = world()
+  const api = load(w)
+  api.post(order())
+  assert.equal(w.pushes, undefined) // ยังไม่ตั้งค่า = ไม่ส่ง ออเดอร์ยังบันทึก
+  w.props.LINE_CHANNEL_TOKEN = 'tok'
+  w.props.LINE_ADMIN_TO = 'Uadmin1, Uadmin2'
+  const r = api.post({ ...order(), clientRef: 'ref-order-0002' })
+  assert.equal(w.pushes?.length, 2)
+  assert.deepEqual(w.pushes?.map((x) => x.to), ['Uadmin1', 'Uadmin2'])
+  assert.equal(w.pushes?.[0].auth, 'Bearer tok')
+  assert.match(w.pushes![0].text, new RegExp('ออเดอร์ใหม่ ' + r.orderId))
+  assert.doesNotMatch(w.pushes![0].text, /0812345678/) // ไม่ส่งเบอร์ลูกค้า
+  api.post({ ...order(), clientRef: 'ref-order-0002' }) // กดซ้ำ → ไม่แจ้งซ้ำ
+  assert.equal(w.pushes?.length, 2)
+  const req = api.post({ action: 'createRequest', photos: [{ base64: 'AAA' }], title: 'Hand cream', country: 'jp', qty: 1, lineName: 'mai', phone: '0812345678', clientRef: 'ref-req-notify1' })
+  assert.match(w.pushes![2].text, new RegExp('ฝากหาใหม่ ' + req.requestId))
+  // LINE ล่ม → ออเดอร์ยังสำเร็จ
+  w.pushStatus = 401
+  const r3 = api.post({ ...order(), clientRef: 'ref-order-0003' })
+  assert.match(String(r3.orderId), /^HL/)
 })

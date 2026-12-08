@@ -370,7 +370,7 @@ function createOrder(body) {
     flags.push('สลิปอัปโหลดไม่สำเร็จ — ขอสลิปทาง LINE')
   }
 
-  return withLock(() => {
+  const result = withLock(() => {
     const sheet = sheetByName(ORDERS_SHEET)
     const idx = ensureOrderHeaders(sheet)
     // เช็คซ้ำอีกรอบใน lock: คำขอซ้ำ 2 อันที่มาพร้อมกัน
@@ -410,6 +410,10 @@ function createOrder(body) {
 
     return { orderId: orderId, slipSaved: Boolean(slipUrl) }
   })
+  if (!result.duplicate) {
+    notifyAdmin(newOrderMessage(orderId, body, cleanItems, slipUrl, flags))
+  }
+  return result
 }
 
 function ensureOrderHeaders(sheet) {
@@ -665,6 +669,7 @@ function createRequest(body) {
     // อีกคำขอที่มาพร้อมกันบันทึกไปแล้ว — ทิ้งรูปชุดนี้
     files.forEach((f) => f.setTrashed(true))
   } else {
+    notifyAdmin(newRequestMessage(result.requestId, body, files.length))
     files.forEach((f, i) => {
       try {
         f.setName(result.requestId + '_' + (i + 1) + '.jpg')
@@ -851,7 +856,89 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Haulio')
     .addItem('คำนวณราคาฝากหาใหม่ทั้งแท็บ', 'recalcAllRequests')
+    .addItem('ทดสอบแจ้งเตือน LINE', 'testLineNotify')
     .addToUi()
+}
+
+// ── แจ้งเตือนแอดมินทาง LINE OA (Messaging API push) ─────────────────────────
+// ตั้งค่าใน Apps Script → Project Settings → Script properties (ห้ามใส่ในชีต — token เป็นความลับ):
+//   LINE_CHANNEL_TOKEN = Channel access token (long-lived) ของ LINE OA (LINE Developers → Messaging API)
+//   LINE_ADMIN_TO      = User ID ของแอดมิน (LINE Developers → Basic settings → Your user ID) คั่นด้วย , ได้หลายคน
+// ไม่ได้ตั้งค่า = ไม่ส่ง (ออเดอร์ยังบันทึกปกติ) · ส่งไม่สำเร็จ = แค่ log ไม่ทำให้ออเดอร์พัง
+const LINE_PUSH_URL = 'https://api.line.me/v2/bot/message/push'
+
+function notifyAdmin(text) {
+  try {
+    const props = PropertiesService.getScriptProperties()
+    const token = String(props.getProperty('LINE_CHANNEL_TOKEN') || '').trim()
+    const to = String(props.getProperty('LINE_ADMIN_TO') || '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean)
+    if (!token || to.length === 0) return { sent: 0, skipped: 'not configured' }
+    let sent = 0
+    const errors = []
+    to.forEach((id) => {
+      const res = UrlFetchApp.fetch(LINE_PUSH_URL, {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { Authorization: 'Bearer ' + token },
+        payload: JSON.stringify({ to: id, messages: [{ type: 'text', text: String(text).slice(0, 4900) }] }),
+        muteHttpExceptions: true,
+      })
+      if (res.getResponseCode() === 200) sent++
+      else errors.push(res.getResponseCode() + ' ' + String(res.getContentText()).slice(0, 200))
+    })
+    if (errors.length) console.error('LINE push failed', errors.join(' | '))
+    return { sent: sent, errors: errors }
+  } catch (err) {
+    console.error('LINE push error', err)
+    return { sent: 0, errors: [String(err)] }
+  }
+}
+
+function sheetLink() {
+  return 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/edit'
+}
+
+function newOrderMessage(orderId, body, items, slipUrl, flags) {
+  const count = items.reduce((n, i) => n + i.qty, 0)
+  const lines = items.slice(0, 10).map((i) => '• ' + i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' ×' + i.qty)
+  if (items.length > 10) lines.push('• …อีก ' + (items.length - 10) + ' รายการ')
+  return [
+    '🛒 ออเดอร์ใหม่ ' + orderId,
+    'ลูกค้า: ' + cleanText(body.customerName, 60) + (body.lineId ? ' · LINE ' + cleanText(body.lineId, 40) : ''),
+    'ยอด ฿' + (Number(body.total) || 0).toLocaleString('en-US') + ' · ' + count + ' ชิ้น',
+    lines.join('\n'),
+    slipUrl ? 'สลิป: แนบแล้ว ✅' : 'สลิป: อัปโหลดไม่สำเร็จ ⚠️ ขอทาง LINE',
+    flags.length ? '⚠️ ' + flags.join(' | ') : '',
+    'เช็คสลิป → แท็บ Orders: ' + sheetLink(),
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+function newRequestMessage(requestId, body, photoCount) {
+  return [
+    '📷 ฝากหาใหม่ ' + requestId,
+    cleanText(body.title, 100) + ' ×' + (Math.min(99, Math.max(1, Math.floor(Number(body.qty)) || 1))) + (body.options ? ' (' + cleanText(body.options, 60) + ')' : ''),
+    'LINE: ' + cleanText(body.lineName, 60) + ' · รูป ' + photoCount + ' รูป',
+    'ใส่ originPrice + weightKg แล้วแจ้งราคาใน 24 ชม. → แท็บ Requests: ' + sheetLink(),
+  ].join('\n')
+}
+
+/** เมนู Haulio → ทดสอบแจ้งเตือน LINE */
+function testLineNotify() {
+  const r = notifyAdmin('✅ ทดสอบแจ้งเตือนจาก Haulio Preorder — ถ้าเห็นข้อความนี้ แปลว่าตั้งค่าเรียบร้อย')
+  const msg = r.skipped
+    ? 'ยังไม่ได้ตั้งค่า LINE_CHANNEL_TOKEN / LINE_ADMIN_TO ใน Script properties'
+    : 'ส่งสำเร็จ ' + r.sent + ' คน' + (r.errors && r.errors.length ? '\nผิดพลาด: ' + r.errors.join('\n') : '')
+  try {
+    SpreadsheetApp.getUi().alert(msg)
+  } catch (err) {
+    console.log(msg)
+  }
+  return r
 }
 
 /** เมนู Haulio → คำนวณใหม่ทุกแถว (ใช้หลังเปลี่ยนเรท/ค่าส่งใน Settings) — แถวที่ยังไม่ quoted เท่านั้นที่ราคาเปลี่ยน */
