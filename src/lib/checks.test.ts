@@ -265,3 +265,22 @@ test('attribution: clean, hash + search params, first/last touch', async () => {
   s = mergeTouch(s, readParams('', '#/?ref=c'), d1 + 61 * 86_400_000) // first เก่ากว่า 60 วัน → เริ่มใหม่
   assert.equal(s.first?.ref, 'c')
 })
+
+test('rounds: closed round hidden, open/blank shown, never empty', async () => {
+  const { openCategories, isCategoryOpen } = await import('./rounds.ts')
+  const today = new Date(2026, 11, 8)
+  const schedule = { kr: { openRange: '1 – 17 ต.ค.', shipDate: '19 ต.ค.' }, jp: { openRange: '1 ต.ค. – 3 ม.ค.', shipDate: '5 ม.ค.' } }
+  assert.deepEqual(openCategories(schedule, today), ['jp'])
+  assert.equal(isCategoryOpen(schedule, 'kr', new Date(2027, 8, 20)), true) // เปิดอีกไม่เกิน 14 วัน
+  assert.deepEqual(openCategories({ kr: { openRange: '', shipDate: '' }, jp: schedule.jp }, today), ['kr', 'jp'])
+  const allClosed = { kr: schedule.kr, jp: { openRange: '1 – 5 พ.ย.', shipDate: '' } }
+  assert.deepEqual(openCategories(allClosed, today), ['kr', 'jp'])
+  assert.deepEqual(openCategories(null, today), ['kr', 'jp'])
+})
+
+test('checkCart: catalog item of a closed round is blocked', () => {
+  const p = { id: 'K01', name: 'x', category: 'kr', price: 490, available: true } as Product
+  const item = { productId: 'K01', name: 'x', price: 490, qty: 1 } as CartItem
+  assert.equal(checkCart([item], [p], {}, NOW, ['kr']).get(lineKey(item))?.kind, 'closed')
+  assert.equal(checkCart([item], [p], {}, NOW, []).size, 0)
+})

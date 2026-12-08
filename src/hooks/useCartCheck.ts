@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useCart } from '../context/CartContext'
 import { cachedProducts, cachedSettings, fetchProducts, fetchRequest, fetchSettings, type Settings } from '../lib/api'
 import { checkCart, isBlocking, type LineIssue } from '../lib/cartCheck'
+import { ALL_CATEGORIES, openCategories } from '../lib/rounds'
 import type { CustomerRequest, Product } from '../types'
 import { useNow } from './useNow'
 
@@ -50,7 +51,15 @@ export function useCartCheck() {
   }, [requestIds])
 
   // ใช้รายการสินค้าจาก cache ตัดสินเฉพาะเรื่องราคา/หมด หลังได้ข้อมูลสดแล้วเท่านั้น
-  const issues = useMemo(() => checkCart(items, fresh ? products : null, requests, now), [items, fresh, products, requests, now])
+  const closedCats = useMemo(() => {
+    if (!settings) return []
+    const open = openCategories(settings.schedule, new Date(now))
+    return ALL_CATEGORIES.filter((c) => !open.includes(c))
+  }, [settings, now])
+  const issues = useMemo(
+    () => checkCart(items, fresh ? products : null, requests, now, closedCats),
+    [items, fresh, products, requests, now, closedCats],
+  )
 
   useEffect(() => {
     const prices = new Map<string, number>()

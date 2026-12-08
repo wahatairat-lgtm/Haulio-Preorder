@@ -6,7 +6,8 @@ import { cachedProducts, cachedSettings, fetchProducts, fetchSettings } from '..
 import { baht } from '../lib/format'
 import { POLICY } from '../lib/policy'
 import { productImage } from '../lib/image'
-import type { Product, Schedule } from '../types'
+import { CATEGORY_LABEL, openCategories } from '../lib/rounds'
+import type { Category, Product, Schedule } from '../types'
 import { Button, Icon, ProductImage, Reveal, type IconName } from '../ui'
 
 const STEPS: { icon: IconName; title: string; body: string }[] = [
@@ -42,7 +43,7 @@ const FAQ = [
   },
   {
     q: 'ฝากหาสินค้าที่ไม่มีในร้านได้ไหม',
-    a: `ได้ ส่งรูปที่หน้า “ฝากหา” ร้าน${POLICY.requestQuoteSla.replace('แจ้งราคาฝากหา', 'แจ้งราคา')} · ${POLICY.requestExpired} · ${POLICY.noWholesale}`,
+    a: `ได้ ส่งรูปที่หน้า “ฝากหา” ร้าน${POLICY.requestQuoteSla.replace('แจ้งราคาฝากหา', 'แจ้งราคา')} · ${POLICY.requestExpired}`,
   },
   {
     q: 'ติดต่อร้านได้เวลาไหน',
@@ -58,8 +59,9 @@ const FAQ = [
   },
 ]
 
-const HERO_IDS = ['K02', 'K01', 'K03']
-const PICK_IDS = ['K01', 'K02', 'K03', 'K04', 'K05', 'K06']
+// รูปหน้าแรกตามประเทศที่เปิดรอบอยู่ (ปิดรอบแล้วไม่โชว์)
+const HERO_IDS: Record<Category, string[]> = { kr: ['K02', 'K01', 'K03'], jp: ['C10', 'C01', 'C14'] }
+const PICK_IDS: Record<Category, string[]> = { kr: ['K01', 'K02', 'K03', 'K04', 'K05', 'K06'], jp: ['C01', 'C10', 'C14', 'C03', 'E07', 'S01'] }
 
 export default function LandingPage() {
   const [products, setProducts] = useState<Product[]>(() => cachedProducts() ?? [])
@@ -70,12 +72,15 @@ export default function LandingPage() {
     fetchSettings().then((s) => setSchedule(s.schedule)).catch(() => {})
   }, [])
 
-  // สินค้าแนะนำ: รายการที่มีรูปจริงก่อน ไม่งั้นใช้ 6 ชิ้นแรกของเกาหลี
+  const openCats = useMemo(() => openCategories(schedule), [schedule])
+  const heroIds = HERO_IDS[openCats[0]]
+  const countries = openCats.map((c) => CATEGORY_LABEL[c]).join('และ')
+  // สินค้าแนะนำ: รายการที่มีรูปจริงก่อน ไม่งั้นใช้ 6 ชิ้นแรกของประเทศที่เปิดรอบ
   const picks = useMemo(() => {
     const byId = new Map(products.map((p) => [p.id, p]))
-    const withPhoto = PICK_IDS.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p?.available))
-    return withPhoto.length >= 3 ? withPhoto : products.filter((p) => p.category === 'kr' && p.available).slice(0, 6)
-  }, [products])
+    const withPhoto = openCats.flatMap((c) => PICK_IDS[c]).map((id) => byId.get(id)).filter((p): p is Product => Boolean(p?.available)).slice(0, 6)
+    return withPhoto.length >= 3 ? withPhoto : products.filter((p) => openCats.includes(p.category) && p.available).slice(0, 6)
+  }, [products, openCats])
 
   return (
     <div className="flex flex-1 flex-col">
@@ -90,7 +95,7 @@ export default function LandingPage() {
         {/* Hero: ข้อความสั้น + รูปสินค้าจริง */}
         <section className="px-4 pb-10 pt-8">
           <h1 className="rise text-[34px] font-semibold leading-[1.2] tracking-tight text-on-surface">
-            สั่งของเกาหลีและญี่ปุ่น
+            สั่งของ{countries}
             <br />
             เป็นรอบ ส่งถึงบ้าน
           </h1>
@@ -109,7 +114,7 @@ export default function LandingPage() {
           <div className="rise relative mt-9 h-[300px]" style={{ ['--i' as string]: 6 }}>
             <div className="absolute left-0 top-0 h-[210px] w-[55%]">
               <ProductImage
-                src={productImage({ id: HERO_IDS[0] })}
+                src={productImage({ id: heroIds[0] })}
                 alt="ครีมกันแดด Round Lab Birch Juice"
                 brand="Round Lab"
                 className="h-full w-full rounded-md border border-outline-variant"
@@ -117,7 +122,7 @@ export default function LandingPage() {
             </div>
             <div className="absolute right-0 top-8 h-[150px] w-[40%]">
               <ProductImage
-                src={productImage({ id: HERO_IDS[1] })}
+                src={productImage({ id: heroIds[1] })}
                 alt="ครีมกันแดด Beauty of Joseon Relief Sun"
                 brand="Beauty of Joseon"
                 className="h-full w-full rounded-md border border-outline-variant"
@@ -125,7 +130,7 @@ export default function LandingPage() {
             </div>
             <div className="absolute bottom-0 right-[8%] h-[130px] w-[46%]">
               <ProductImage
-                src={productImage({ id: HERO_IDS[2] })}
+                src={productImage({ id: heroIds[2] })}
                 alt="เอสเซนส์ COSRX Snail 96 Mucin"
                 brand="COSRX"
                 className="h-full w-full rounded-md border border-outline-variant"
@@ -142,10 +147,10 @@ export default function LandingPage() {
           </Reveal>
           <div className="mt-5 flex flex-col gap-4">
             {schedule ? (
-              (['kr', 'jp'] as const).map((c, i) => (
+              openCats.map((c, i) => (
                 <Reveal key={c} index={i}>
                   <Link to={`/?tab=${c}`} className="block">
-                    <WindowLabel country={c === 'kr' ? 'เกาหลี' : 'ญี่ปุ่น'} openRange={schedule[c].openRange} shipDate={schedule[c].shipDate} />
+                    <WindowLabel country={CATEGORY_LABEL[c]} openRange={schedule[c].openRange} shipDate={schedule[c].shipDate} />
                   </Link>
                 </Reveal>
               ))
@@ -216,7 +221,7 @@ export default function LandingPage() {
         <section className="px-4 py-14">
           <Reveal>
             <h2 className="text-[28px] font-semibold leading-tight tracking-tight text-on-surface">ดูสินค้าของรอบนี้</h2>
-            <p className="mt-2 max-w-[32ch] text-sm leading-relaxed text-on-surface-variant">สินค้าเกาหลีและญี่ปุ่นพร้อมให้เลือกแล้ว สั่งได้จนถึงวันปิดรับของแต่ละรอบ</p>
+            <p className="mt-2 max-w-[32ch] text-sm leading-relaxed text-on-surface-variant">สินค้า{countries}พร้อมให้เลือกแล้ว สั่งได้จนถึงวันปิดรับของแต่ละรอบ</p>
             <Link to="/" className="mt-5 inline-block">
               <Button className="h-12 px-7 text-base">
                 เข้าร้าน

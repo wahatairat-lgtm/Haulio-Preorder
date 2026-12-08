@@ -94,6 +94,7 @@ export function checkCart(
   products: Product[] | null,
   requests: Record<string, CustomerRequest | null>,
   now: number,
+  closedCategories: Category[] = [], // ประเทศที่ปิดรอบแล้ว (rounds.ts) — สินค้าแคตตาล็อกของประเทศนั้นสั่งไม่ได้
 ): Map<string, LineIssue> {
   const out = new Map<string, LineIssue>()
   const byId = products ? new Map(products.map((p) => [p.id, p])) : null
@@ -114,6 +115,7 @@ export function checkCart(
     const p = byId.get(item.productId)
     if (!p) out.set(key, { kind: 'missing' })
     else if (!p.available) out.set(key, { kind: 'unavailable' })
+    else if (closedCategories.includes(p.category)) out.set(key, { kind: 'closed', deadline: '' })
     else if (deadlinePassed(p.deadline, now)) out.set(key, { kind: 'closed', deadline: p.deadline ?? '' })
     else if (Number.isFinite(p.price) && p.price > 0 && p.price !== item.price) out.set(key, { kind: 'price', price: p.price })
   }

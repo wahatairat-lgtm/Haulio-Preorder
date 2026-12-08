@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, cachedSettings, errorMessage, newClientRef, submitRequest } from '../lib/api'
+import { ApiError, cachedSettings, errorMessage, fetchSettings, newClientRef, submitRequest } from '../lib/api'
 import { blobToBase64, compressPhoto } from '../lib/compress'
 import { linkError, nameError, normalizePhone, phoneError } from '../lib/validate'
 import { myRequestIds, rememberRequestId } from '../lib/requests'
-import type { Category } from '../types'
+import { CATEGORY_LABEL, openCategories } from '../lib/rounds'
+import type { Category, Schedule } from '../types'
 import { Button, Card, Icon, IconButton, QuantityStepper, SegmentedButton, TextArea, TextField, TopAppBar } from '../ui'
 
 const MAX_PHOTOS = 5
@@ -22,7 +23,16 @@ export default function RequestPage() {
   const [title, setTitle] = useState('')
   const [link, setLink] = useState('')
   const [note, setNote] = useState('')
-  const [country, setCountry] = useState<Category>('kr')
+  const [schedule, setSchedule] = useState<Schedule | null>(() => cachedSettings()?.schedule ?? null)
+  useEffect(() => {
+    fetchSettings()
+      .then((s) => setSchedule(s.schedule))
+      .catch(() => {})
+  }, [])
+  // ฝากหาได้เฉพาะประเทศที่เปิดรอบอยู่ (ปิดรอบแล้วไม่ให้เลือก)
+  const openCats = openCategories(schedule)
+  const [pickedCountry, setCountry] = useState<Category | null>(null)
+  const country: Category = pickedCountry && openCats.includes(pickedCountry) ? pickedCountry : openCats[0]
   const [qty, setQty] = useState(1)
   const [options, setOptions] = useState('')
   const [lineName, setLineName] = useState('')
@@ -134,7 +144,7 @@ export default function RequestPage() {
       <form className="flex flex-1 flex-col gap-4 px-4 pb-6 pt-2" onSubmit={handleSubmit}>
         <Card variant="tonal" className="p-4 text-sm leading-relaxed">
           <p className="font-semibold">ไม่เจอของที่อยากได้ในร้าน?</p>
-          <p className="mt-1 opacity-90">ส่งรูปสินค้าจากเกาหลี/ญี่ปุ่นมาได้เลย ร้านจะหาของและแจ้งราคา (รวมค่าส่งถึงไทยแล้ว) ภายใน 24 ชม. ให้กดยืนยันก่อนสั่ง · ไม่รับสั่งจำนวนมาก/ขายส่ง</p>
+          <p className="mt-1 opacity-90">ส่งรูปสินค้าจาก{openCats.map((c) => CATEGORY_LABEL[c]).join('/')}มาได้เลย ร้านจะหาของและแจ้งราคา (รวมค่าส่งถึงไทยแล้ว) ภายใน 24 ชม. ให้กดยืนยันก่อนสั่ง</p>
         </Card>
 
         {recent.length > 0 && (
@@ -201,17 +211,12 @@ export default function RequestPage() {
           onChange={(e) => setLink(e.target.value)}
         />
 
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-on-surface">ซื้อจากประเทศ</p>
-          <SegmentedButton
-            options={[
-              { value: 'kr', label: 'เกาหลี' },
-              { value: 'jp', label: 'ญี่ปุ่น' },
-            ]}
-            value={country}
-            onChange={setCountry}
-          />
-        </div>
+        {openCats.length > 1 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-on-surface">ซื้อจากประเทศ</p>
+            <SegmentedButton options={openCats.map((c) => ({ value: c, label: CATEGORY_LABEL[c] }))} value={country} onChange={setCountry} />
+          </div>
+        )}
 
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-on-surface">จำนวน</span>

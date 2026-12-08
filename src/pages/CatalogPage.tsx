@@ -7,6 +7,7 @@ import WindowLabel from '../components/WindowLabel'
 import { useCart } from '../context/CartContext'
 import { cachedProducts, cachedSettings, fetchProducts, fetchSettings } from '../lib/api'
 import { productType, typesIn } from '../lib/categorize'
+import { CATEGORY_LABEL, openCategories } from '../lib/rounds'
 import { searchProducts } from '../lib/search'
 import type { Category, Product, Schedule } from '../types'
 import { Button, Chip, SearchBar, Snackbar, StampTabs } from '../ui'
@@ -17,10 +18,14 @@ export default function CatalogPage() {
   const [loading, setLoading] = useState(() => !cachedProducts())
   const [failed, setFailed] = useState(false)
   const [searchParams] = useSearchParams()
-  const [tab, setTab] = useState<Category>(searchParams.get('tab') === 'jp' ? 'jp' : 'kr')
+  const [schedule, setSchedule] = useState<Schedule | null>(() => cachedSettings()?.schedule ?? null)
+  const openCats = useMemo(() => openCategories(schedule), [schedule])
+  const asked = searchParams.get('tab')
+  const [pickedTab, setTab] = useState<Category | null>(asked === 'jp' || asked === 'kr' ? asked : null)
+  // แท็บของประเทศที่ปิดรอบแล้วไม่แสดง → เปิดแท็บแรกที่เปิดรับแทน
+  const tab: Category = pickedTab && openCats.includes(pickedTab) ? pickedTab : openCats[0]
   const [type, setType] = useState('')
   const [query, setQuery] = useState('')
-  const [schedule, setSchedule] = useState<Schedule | null>(() => cachedSettings()?.schedule ?? null)
   const [selected, setSelected] = useState<Product | null>(null)
   const [toast, setToast] = useState('')
   const { addItem } = useCart()
@@ -37,9 +42,9 @@ export default function CatalogPage() {
   }, [])
 
   const inTab = useMemo(() => products.filter((p) => p.category === tab), [products, tab])
-  const otherTab: Category = tab === 'kr' ? 'jp' : 'kr'
+  const otherTab: Category | null = openCats.find((c) => c !== tab) ?? null
   const otherHits = useMemo(
-    () => (query.trim() ? searchProducts(products.filter((p) => p.category === otherTab), query).length : 0),
+    () => (otherTab && query.trim() ? searchProducts(products.filter((p) => p.category === otherTab), query).length : 0),
     [products, otherTab, query],
   )
   const types = useMemo(() => typesIn(inTab), [inTab])
@@ -74,20 +79,19 @@ export default function CatalogPage() {
 
       {range && (
         <div className="relative z-10 -mt-10 px-4">
-          <WindowLabel country={tab === 'kr' ? 'เกาหลี' : 'ญี่ปุ่น'} openRange={range.openRange} shipDate={range.shipDate} />
+          <WindowLabel country={CATEGORY_LABEL[tab]} openRange={range.openRange} shipDate={range.shipDate} />
         </div>
       )}
 
-      <div className="px-4 pt-5">
-        <StampTabs
-          options={[
-            { value: 'kr' as const, label: 'เกาหลี', count: counts.kr },
-            { value: 'jp' as const, label: 'ญี่ปุ่น', count: counts.jp },
-          ]}
-          value={tab}
-          onChange={changeTab}
-        />
-      </div>
+      {openCats.length > 1 && (
+        <div className="px-4 pt-5">
+          <StampTabs
+            options={openCats.map((c) => ({ value: c, label: CATEGORY_LABEL[c], count: counts[c] }))}
+            value={tab}
+            onChange={changeTab}
+          />
+        </div>
+      )}
 
       {types.length > 1 && !query.trim() && (
         <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-4">
@@ -131,8 +135,8 @@ export default function CatalogPage() {
           <div className="flex flex-col items-center gap-3 pt-8 text-center text-sm text-on-surface-variant">
             <p>{inTab.length === 0 ? 'ยังไม่มีสินค้าในแท็บนี้' : `ไม่พบ “${query.trim()}” ลองคำอื่น เช่น ชื่อแบรนด์หรือประเภทสินค้า`}</p>
             {otherHits > 0 && (
-              <Button variant="outlined" className="h-10" onClick={() => changeTab(otherTab)}>
-                พบ {otherHits} รายการในแท็บ{otherTab === 'kr' ? 'เกาหลี' : 'ญี่ปุ่น'}
+              <Button variant="outlined" className="h-10" onClick={() => otherTab && changeTab(otherTab)}>
+                พบ {otherHits} รายการในแท็บ{otherTab ? CATEGORY_LABEL[otherTab] : ''}
               </Button>
             )}
           </div>
