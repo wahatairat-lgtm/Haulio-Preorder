@@ -24,13 +24,23 @@ async function encode(bitmap: ImageBitmap, maxSide: number, quality: number): Pr
 
 /** บีบอัดรูปเป็น JPEG ≤ 1MB — ย่อไม่ได้/ยังใหญ่เกิน → throw ข้อความภาษาไทยให้ลูกค้าเลือกรูปใหม่ */
 export async function compressPhoto(file: File, maxBytes = MAX_PHOTO_BYTES): Promise<Blob> {
+  // Android บางเครื่องให้เลือกไฟล์อะไรก็ได้แม้ตั้ง accept="image/*" (PDF, วิดีโอ)
+  if (file.type && !file.type.startsWith('image/')) {
+    throw new Error(`${file.name} ไม่ใช่ไฟล์รูป แนบได้เฉพาะรูปภาพ`)
+  }
+  if (file.size === 0) throw new Error(`ไฟล์ ${file.name} ว่างเปล่า ลองเลือกรูปใหม่`)
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file)
   } catch {
     // เบราว์เซอร์เปิดไฟล์ไม่ได้ (เช่น HEIC บางเครื่อง) — ถ้าเป็น JPEG เล็กพออยู่แล้วก็ส่งได้เลย
     if (file.type === 'image/jpeg' && file.size <= maxBytes) return file
-    throw new Error(`เปิดรูป ${file.name} ไม่ได้ ลองแคปหน้าจอแล้วแนบใหม่`)
+    const heic = /\.(heic|heif)$/i.test(file.name) || /hei[cf]/i.test(file.type)
+    throw new Error(
+      heic
+        ? `เบราว์เซอร์นี้เปิดรูป HEIC (${file.name}) ไม่ได้ ลองแคปหน้าจอรูปนั้นแล้วแนบใหม่`
+        : `เปิดรูป ${file.name} ไม่ได้ ลองแคปหน้าจอแล้วแนบใหม่`,
+    )
   }
   try {
     for (const [side, q] of STEPS) {

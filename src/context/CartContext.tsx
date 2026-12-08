@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lineKey } from '../lib/cartCheck'
 import { productImage } from '../lib/image'
 import type { CartItem, Product } from '../types'
 
@@ -11,6 +12,8 @@ interface CartContextValue {
   addRequestItem: (item: CartItem & { requestId: string }) => void
   removeItem: (productId: string, variant?: string) => void
   setQty: (productId: string, qty: number, variant?: string) => void
+  /** อัปเดตราคาตามข้อมูลล่าสุดของร้าน (key = lineKey) */
+  updatePrices: (prices: Map<string, number>) => void
   clear: () => void
   total: number
   count: number
@@ -21,7 +24,13 @@ const CartContext = createContext<CartContextValue | null>(null)
 function loadCart(): CartItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as CartItem[]) : []
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    if (!Array.isArray(parsed)) return []
+    // ตะกร้าเสีย/เวอร์ชันเก่า: ทิ้งบรรทัดที่ข้อมูลไม่ครบ ไม่ให้หน้าเว็บพัง
+    return parsed.filter(
+      (i): i is CartItem =>
+        i && typeof i.productId === 'string' && Number.isFinite(i.price) && Number.isInteger(i.qty) && i.qty > 0,
+    )
   } catch {
     return []
   }
@@ -57,6 +66,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           imageUrl: productImage(product),
           qty: 1,
           variant,
+          category: product.category,
         },
       ]
     })
@@ -78,6 +88,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((prev) => prev.map((i) => (sameLine(i, productId, variant) ? { ...i, qty } : i)))
   }
 
+  const updatePrices = useCallback((prices: Map<string, number>) => {
+    if (prices.size === 0) return
+    setItems((prev) => prev.map((i) => {
+        const next = prices.get(lineKey(i))
+        return next === undefined || next === i.price ? i : { ...i, price: next, priceWas: i.priceWas ?? i.price }
+      }))
+  }, [])
+
   function clear() {
     setItems([])
   }
@@ -86,7 +104,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const count = useMemo(() => items.reduce((sum, i) => sum + i.qty, 0), [items])
 
   return (
-    <CartContext.Provider value={{ items, addItem, addRequestItem, removeItem, setQty, clear, total, count }}>
+    <CartContext.Provider value={{ items, addItem, addRequestItem, removeItem, setQty, updatePrices, clear, total, count }}>
       {children}
     </CartContext.Provider>
   )

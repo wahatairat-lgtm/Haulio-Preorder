@@ -1,11 +1,15 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
+import { useCartCheck } from '../hooks/useCartCheck'
+import { cartCategories, formatDeadline, isBlocking, ISSUE_TEXT, lineKey } from '../lib/cartCheck'
 import { baht } from '../lib/format'
 import { Button, Card, Icon, IconButton, ProductImage, QuantityStepper, TopAppBar } from '../ui'
 
 export default function CartPage() {
   const { items, setQty, removeItem, total, count } = useCart()
   const navigate = useNavigate()
+  const check = useCartCheck()
+  const categories = cartCategories(items, check.products)
 
   if (items.length === 0) {
     return (
@@ -37,6 +41,23 @@ export default function CartPage() {
                 <div className="min-w-0 flex-1">
                   <p className="line-clamp-2 text-sm font-medium leading-snug text-on-surface">{item.name}</p>
                   {item.variant && <p className="mt-0.5 truncate text-xs text-on-surface-variant">ตัวเลือก: {item.variant}</p>}
+                  {(() => {
+                    const issue = check.issues.get(lineKey(item))
+                    if (issue && isBlocking(issue))
+                      return (
+                        <p role="alert" className="mt-1 text-xs font-medium text-error">
+                          {ISSUE_TEXT[issue.kind]}
+                          {issue.kind === 'closed' && issue.deadline ? ` (ปิด ${formatDeadline(issue.deadline)})` : ''}
+                        </p>
+                      )
+                    if (item.priceWas !== undefined && item.priceWas !== item.price)
+                      return (
+                        <p className="mt-1 text-xs font-medium text-primary">
+                          {ISSUE_TEXT[item.requestId ? 'requestPrice' : 'price']} (เดิม {baht(item.priceWas)})
+                        </p>
+                      )
+                    return null
+                  })()}
                 </div>
                 <IconButton
                   size="sm"
@@ -67,11 +88,21 @@ export default function CartPage() {
             <span className="font-medium text-on-surface">ยอดรวม</span>
             <span className="num text-xl font-semibold text-on-surface">{baht(total)}</span>
           </div>
+          {categories.length > 1 && (
+            <p className="border-t border-outline-variant pt-2 text-xs text-on-surface-variant">
+              มีทั้งสินค้าเกาหลีและญี่ปุ่น — ร้านสั่งและส่งแยกรอบตามวันส่งของแต่ละประเทศ
+              {check.settings?.schedule &&
+                categories.map((c) =>
+                  check.settings!.schedule[c]?.shipDate ? ` · ${c === 'kr' ? 'เกาหลี' : 'ญี่ปุ่น'} ส่ง ${check.settings!.schedule[c].shipDate}` : '',
+                )}
+            </p>
+          )}
         </Card>
       </main>
 
       <footer className="sticky bottom-[88px] z-10 bg-surface px-4 pb-3 pt-2">
-        <Button full onClick={() => navigate('/checkout')}>
+        {check.blocking && <p className="pb-2 text-center text-xs text-error">ลบรายการที่สั่งไม่ได้ออกก่อนชำระเงิน</p>}
+        <Button full disabled={check.blocking} onClick={() => navigate('/checkout')}>
           ไปชำระเงิน
         </Button>
       </footer>

@@ -1,13 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
-import { acceptRequest, cachedSettings, fetchRequest, fetchSettings } from '../lib/api'
+import { useNow } from '../hooks/useNow'
+import { acceptRequest, cachedSettings, errorMessage, fetchRequest, fetchSettings } from '../lib/api'
+import { requestIsExpired } from '../lib/cartCheck'
 import { baht } from '../lib/format'
-import { formatThaiDateTime, REQUEST_STATUS } from '../lib/requests'
-import type { CustomerRequest } from '../types'
+import { formatThaiDateTime, isRequestId, REQUEST_STATUS } from '../lib/requests'
+import type { CustomerRequest, RequestStatus } from '../types'
 import { Button, Card, Icon, ProductImage, TopAppBar } from '../ui'
 
 const COUNTRY_TH = { kr: 'เกาหลี', jp: 'ญี่ปุ่น' } as const
+
+/** เหตุที่กดยืนยันไม่ได้ ตามสถานะจริงที่เซิร์ฟเวอร์ตอบกลับ */
+const ACCEPT_FAIL: Partial<Record<RequestStatus, string>> = {
+  expired: 'ราคานี้หมดเวลาแล้ว ทัก LINE OA ให้ร้านเช็คราคาใหม่',
+  ordered: 'คำขอนี้สั่งซื้อไปแล้ว เช็คสถานะออเดอร์ได้ที่หน้า “เช็คสถานะ”',
+  unavailable: 'ขออภัย ร้านหาสินค้านี้ไม่ได้แล้ว',
+  new: 'ร้านกำลังคิดราคาใหม่ รอแจ้งราคาอีกครั้ง',
+}
 
 export default function RequestStatusPage() {
   const { requestId = '' } = useParams()
@@ -24,25 +34,27 @@ export default function RequestStatusPage() {
   const [accepting, setAccepting] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
-  const [now] = useState(() => Date.now())
+  const [reload, setReload] = useState(0)
+  const acceptingRef = useRef(false)
+  const now = useNow(15_000)
 
   useEffect(() => {
     let alive = true
-    fetchRequest(requestId)
+    // รหัสผิดรูปแบบ (พิมพ์ผิด/ลิงก์ขาด) ไม่ต้องถามเซิร์ฟเวอร์
+    const load = isRequestId(requestId) ? fetchRequest(requestId) : Promise.resolve(null)
+    load
       .then((r) => alive && setLoaded({ id: requestId, request: r }))
-      .catch((e) => alive && setLoaded({ id: requestId, request: null, error: e instanceof Error ? e.message : 'โหลดคำขอไม่สำเร็จ' }))
+      .catch((e) => alive && setLoaded({ id: requestId, request: null, error: errorMessage(e, 'โหลดคำขอไม่สำเร็จ ลองอีกครั้ง') }))
     fetchSettings()
       .then((s) => alive && setLineOaUrl(s.lineOaUrl ?? ''))
       .catch(() => {})
     return () => {
       alive = false
     }
-  }, [requestId])
+  }, [requestId, reload])
 
-  // หน้าเปิดค้างไว้จนเลยเวลา → ถือว่าหมดอายุเหมือนฝั่ง Apps Script
-  const expired =
-    request?.status === 'expired' ||
-    (request?.status === 'quoted' && !!request.quoteExpiresAt && new Date(request.quoteExpiresAt).getTime() < now)
+  // หน้าเปิดค้างไว้จนเลยเวลา → ถือว่าหมดอายุเหมือนฝั่ง Apps Script (useNow อัปเดตทุก 15 วิ / ตอนกลับมาที่แท็บ)
+  const expired = request ? requestIsExpired(request, now) : false
   const status = request ? (expired ? 'expired' : request.status) : undefined
   const canOrder = request?.quote != null && (status === 'quoted' || status === 'accepted')
 
@@ -57,14 +69,25 @@ export default function RequestStatusPage() {
   }
 
   async function confirmOrder() {
-    if (!request || request.quote == null) return
+    if (!request || request.quote == null || acceptingRef.current) return
+    if (requestIsExpired(request, Date.now())) {
+      setRequest({ ...request, status: 'expired' })
+      setError(ACCEPT_FAIL.expired!)
+      return
+    }
     setError('')
+    acceptingRef.current = true
     setAccepting(true)
     try {
-      if (status === 'quoted' && !(await acceptRequest(request.id))) {
-        setError('ราคานี้หมดเวลาแล้ว ทัก LINE OA ให้ร้านเช็คราคาใหม่')
-        setRequest({ ...request, status: 'expired' })
-        return
+      if (status === 'quoted') {
+        const res = await acceptRequest(request.id)
+        if (!res.ok) {
+          const next = res.status ?? 'expired'
+          setError(ACCEPT_FAIL[next] ?? ACCEPT_FAIL.expired!)
+          setRequest({ ...request, status: next })
+          setReload((n) => n + 1) // ดึงสถานะจริงมาแสดง
+          return
+        }
       }
       addRequestItem({
         productId: request.id,
@@ -74,11 +97,13 @@ export default function RequestStatusPage() {
         imageUrl: request.photoUrls[0] ?? '',
         qty: request.qty,
         variant: request.options || undefined,
+        category: request.country,
       })
       navigate('/checkout')
-    } catch {
-      setError('ยืนยันไม่สำเร็จ ลองกดอีกครั้ง')
+    } catch (e) {
+      setError(errorMessage(e, 'ยืนยันไม่สำเร็จ ลองกดอีกครั้ง'))
     } finally {
+      acceptingRef.current = false
       setAccepting(false)
     }
   }
@@ -114,7 +139,16 @@ export default function RequestStatusPage() {
         )}
 
         {request === undefined && !loadError && <p className="text-sm text-on-surface-variant">กำลังโหลด...</p>}
-        {loadError && <p className="text-sm text-error">{loadError}</p>}
+        {loadError && (
+          <div className="space-y-2">
+            <p role="alert" className="text-sm text-error">
+              {loadError}
+            </p>
+            <Button variant="outlined" className="h-9" onClick={() => setReload((n) => n + 1)}>
+              ลองใหม่
+            </Button>
+          </div>
+        )}
         {request === null && !loadError && (
           <p className="text-sm text-on-surface-variant">
             ไม่พบคำขอ {requestId} ลองตรวจรหัสอีกครั้ง (รหัสขึ้นต้นด้วย REQ-) หรือ <Link to="/request" className="text-primary underline">ส่งคำขอใหม่</Link>

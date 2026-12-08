@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { deadlinePassed, formatDeadline } from '../lib/cartCheck'
 import { baht } from '../lib/format'
 import { productImage } from '../lib/image'
 import type { Product } from '../types'
@@ -33,6 +34,9 @@ function SheetBody({
   const [variant, setVariant] = useState<string | undefined>(product.variants?.length === 1 ? product.variants[0] : undefined)
   const needsChoice = Boolean(product.variants?.length) && !variant
   const [qty, setQty] = useState(1)
+  const [now] = useState(() => Date.now())
+  const closed = deadlinePassed(product.deadline, now)
+  const canAdd = product.available && !closed
 
   return (
     <div className="px-4 pb-6 pt-2">
@@ -48,7 +52,11 @@ function SheetBody({
         </p>
         <h2 className="text-lg font-semibold leading-snug text-on-surface">{product.name}</h2>
         <p className="num mt-1 text-2xl font-semibold text-on-surface">{baht(product.price)}</p>
-        {product.deadline && <p className="mt-1 text-xs text-on-surface-variant">ปิดรับออเดอร์ {product.deadline}</p>}
+        {product.deadline && (
+          <p className={`mt-1 text-xs ${closed ? 'font-medium text-error' : 'text-on-surface-variant'}`}>
+            {closed ? 'ปิดรับออเดอร์แล้ว' : 'ปิดรับออเดอร์'} {formatDeadline(product.deadline)}
+          </p>
+        )}
         {product.description && <p className="mt-3 text-sm leading-relaxed text-on-surface-variant">{product.description}</p>}
       </div>
 
@@ -69,8 +77,8 @@ function SheetBody({
 
       <div className="mt-6 flex items-center gap-4">
         <QuantityStepper value={qty} onChange={(n) => setQty(Math.max(1, n))} />
-        <Button full icon="bag" disabled={!product.available || needsChoice} onClick={() => onAdd(product, variant, qty)}>
-          {!product.available ? 'สินค้าหมด' : needsChoice ? 'เลือกตัวเลือกก่อน' : `เพิ่มลงตะกร้า ${baht(product.price * qty)}`}
+        <Button full icon="bag" disabled={!canAdd || needsChoice} onClick={() => onAdd(product, variant, qty)}>
+          {!product.available ? 'สินค้าหมด' : closed ? 'ปิดรับแล้ว' : needsChoice ? 'เลือกตัวเลือกก่อน' : `เพิ่มลงตะกร้า ${baht(product.price * qty)}`}
         </Button>
       </div>
     </div>

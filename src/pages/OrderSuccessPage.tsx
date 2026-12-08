@@ -1,8 +1,13 @@
-import { Link, useParams } from 'react-router-dom'
-import { Button } from '../ui'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { cachedSettings } from '../lib/api'
+import { Button, Card } from '../ui'
 
 export default function OrderSuccessPage() {
   const { orderId } = useParams()
+  const [searchParams] = useSearchParams()
+  // ออเดอร์บันทึกแล้วแต่ Drive เก็บรูปสลิปไม่สำเร็จ → ให้ส่งสลิปทาง LINE แทน
+  const slipMissing = searchParams.get('slip') === '0'
+  const lineOaUrl = cachedSettings()?.lineOaUrl ?? ''
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
@@ -17,6 +22,19 @@ export default function OrderSuccessPage() {
         <p className="text-xs font-medium text-on-surface-variant">รหัสออเดอร์</p>
         <p className="mt-1 font-mono text-2xl font-semibold tracking-wider text-on-surface">{orderId}</p>
       </div>
+      {slipMissing && (
+        <Card variant="outlined" className="w-full space-y-2 border-error p-4 text-left text-sm" role="alert">
+          <p className="font-medium text-error">ระบบเก็บรูปสลิปไม่สำเร็จ</p>
+          <p className="text-on-surface-variant">ออเดอร์บันทึกแล้ว ส่งรูปสลิปพร้อมรหัส {orderId} ทาง LINE OA ให้ร้านตรวจได้เลย</p>
+          {lineOaUrl && (
+            <a href={lineOaUrl} target="_blank" rel="noreferrer" className="block">
+              <Button full icon="chat">
+                ส่งสลิปทาง LINE OA
+              </Button>
+            </a>
+          )}
+        </Card>
+      )}
       <div className="flex w-full gap-2">
         <Link to={`/track?order=${orderId}`} className="flex-1">
           <Button variant="outlined" full>

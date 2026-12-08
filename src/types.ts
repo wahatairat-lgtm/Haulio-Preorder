@@ -23,6 +23,10 @@ export interface CartItem {
   variant?: string
   /** มีค่า = ของฝากหา (ราคาจากใบเสนอราคา จำนวนตามคำขอ แก้จำนวนในตะกร้าไม่ได้) */
   requestId?: string
+  /** ประเทศ (ตะกร้าเก่าที่ไม่มีช่องนี้ หาจากรายการสินค้าแทน) */
+  category?: Category
+  /** ราคาเดิมตอนใส่ตะกร้า — มีค่าเมื่อร้านเปลี่ยนราคาหลังจากนั้น (แสดงให้ลูกค้าเห็น) */
+  priceWas?: number
 }
 
 export type OrderStatus = 'pending' | 'paid' | 'rejected' | 'shipped' | 'done'
