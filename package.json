@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "node --test src/lib/*.test.ts && cd sheet-templates && python3 -m unittest -q test_pricing",
     "preview": "vite preview",
     "tokens": "node scripts/gen-tokens.mjs"
   },
