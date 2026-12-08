@@ -7,50 +7,188 @@ const SLIP_FOLDER_NAME = 'Haulio Preorder Slips'
 const REQUEST_FOLDER_NAME = 'Haulio Preorder Requests'
 
 // หัวตารางแท็บ Requests (docs/photo-request-spec.md ข้อ 3) — ถ้ายังไม่มีแท็บ ระบบสร้างให้ตอนมีคำขอแรก
+// clientRef = รหัสอ้างอิงจากเบราว์เซอร์ กันสร้างคำขอซ้ำเมื่อลูกค้ากดส่งซ้ำหลังเน็ตหลุด (ระบบเติมคอลัมน์ให้เองถ้ายังไม่มี)
 const REQUEST_HEADERS = [
   'requestId', 'createdAt', 'customerName', 'lineName', 'phone', 'country', 'title', 'link', 'photoUrls',
   'qty', 'options', 'note', 'originPrice', 'weightKg', 'quote', 'quoteExpiresAt', 'status', 'adminNote', 'lineMessage',
+  'clientRef',
 ]
 const REQUEST_STATUSES = ['new', 'quoted', 'accepted', 'ordered', 'unavailable', 'expired']
 
-function doGet(e) {
-  const type = e.parameter.type
+// แท็บ Orders: 11 คอลัมน์แรกเขียนตามตำแหน่งเดิม (ห้ามสลับ) — 2 คอลัมน์หลังระบบเติมหัวให้เองถ้ายังไม่มี
+//   clientRef = กันออเดอร์ซ้ำ · flags = เรื่องที่แอดมินต้องตรวจ (ราคาไม่ตรง / สินค้าหมด / ฝากหาหมดอายุ / สลิปอัปโหลดไม่ได้)
+const ORDER_LEGACY_HEADERS = [
+  'orderId', 'createdAt', 'customerName', 'customerPhone', 'address', 'note', 'itemsJson', 'total', 'slipUrl', 'status', 'lineId',
+]
+const ORDER_EXTRA_HEADERS = ['clientRef', 'flags']
 
-  if (type === 'products') {
-    return jsonResponse(readProducts())
+const MAX_PHOTOS = 5
+const MAX_PHOTO_BASE64 = 2800000 // ≈ 2 MB ต่อรูป (แอปบีบเหลือ ≤ 1 MB แล้ว — กันคนยิง API ตรง)
+const MAX_SLIP_BASE64 = 8000000
+const MAX_ORDER_LINES = 50
+const LOCK_WAIT_MS = 25000
+
+function doGet(e) {
+  try {
+    const p = (e && e.parameter) || {}
+    const type = p.type
+
+    if (type === 'products') {
+      return jsonResponse(readProducts())
+    }
+    if (type === 'settings') {
+      return jsonResponse(readSettings())
+    }
+    if (type === 'order') {
+      return jsonResponse({ order: findOrder(p.id) })
+    }
+    if (type === 'request') {
+      return jsonResponse({ request: findRequest(p.id) })
+    }
+    return jsonResponse({ error: 'unknown type' })
+  } catch (err) {
+    return serverError(err)
   }
-  if (type === 'settings') {
-    return jsonResponse(readSettings())
-  }
-  if (type === 'order') {
-    return jsonResponse({ order: findOrder(e.parameter.id) })
-  }
-  if (type === 'request') {
-    return jsonResponse({ request: findRequest(e.parameter.id) })
-  }
-  return jsonResponse({ error: 'unknown type' })
 }
 
 function doPost(e) {
-  const body = JSON.parse(e.postData.contents)
+  let body
+  try {
+    body = JSON.parse((e && e.postData && e.postData.contents) || '')
+  } catch (err) {
+    return jsonResponse({ error: 'invalid', message: 'ข้อมูลที่ส่งมาไม่ถูกต้อง ลองรีเฟรชหน้าแล้วส่งใหม่' })
+  }
+  try {
+    if (body.action === 'createOrder') {
+      return jsonResponse(createOrder(body))
+    }
+    if (body.action === 'createRequest') {
+      return jsonResponse(createRequest(body))
+    }
+    if (body.action === 'acceptRequest') {
+      return jsonResponse(acceptRequest(body.requestId))
+    }
+    return jsonResponse({ error: 'unknown action' })
+  } catch (err) {
+    return serverError(err)
+  }
+}
 
-  if (body.action === 'createOrder') {
-    const orderId = createOrder(body)
-    return jsonResponse({ orderId })
-  }
-  if (body.action === 'createRequest') {
-    return jsonResponse(createRequest(body))
-  }
-  if (body.action === 'acceptRequest') {
-    return jsonResponse(acceptRequest(body.requestId))
-  }
-  return jsonResponse({ error: 'unknown action' })
+/** สคริปต์พังกลางทาง → ตอบ JSON (ไม่ใช่หน้า HTML ของ Google) ให้แอปแสดงข้อความภาษาไทยได้ · ดู log ที่ Executions */
+function serverError(err) {
+  if (err && err.haulioBusy) return jsonResponse({ error: 'busy' })
+  console.error(err && err.stack ? err.stack : err)
+  return jsonResponse({ error: 'server', message: 'ระบบร้านขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่' })
+}
+
+function invalid(message) {
+  return { error: 'invalid', message: message }
+}
+
+/** ค่าวันที่จากชีต (ไม่ใช้ instanceof — ปลอดภัยข้าม context) */
+function isDate(v) {
+  return Boolean(v) && typeof v === 'object' && typeof v.getTime === 'function' && !isNaN(v.getTime())
 }
 
 function jsonResponse(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(
     ContentService.MimeType.JSON,
   )
+}
+
+/** ทำงานที่อ่าน-แล้ว-เขียนชีต ทีละคำขอ (ลูกค้าสั่งพร้อมกัน / สร้างรหัสไม่ซ้ำ) — รอไม่ได้ → { error: 'busy' } */
+function withLock(fn) {
+  const lock = LockService.getScriptLock()
+  if (!lock.tryLock(LOCK_WAIT_MS)) {
+    const busy = new Error('busy')
+    busy.haulioBusy = true
+    throw busy
+  }
+  try {
+    return fn()
+  } finally {
+    SpreadsheetApp.flush()
+    lock.releaseLock()
+  }
+}
+
+/** ข้อความสั้นๆ จากลูกค้า: ตัดช่องว่าง จำกัดความยาว และกันสูตรชีต (=, +, -, @ นำหน้า) */
+function cleanText(value, maxLen) {
+  let s = String(value === undefined || value === null ? '' : value).trim()
+  if (maxLen && s.length > maxLen) s = s.slice(0, maxLen)
+  if (/^[=+\-@]/.test(s)) s = "'" + s
+  return s
+}
+
+/** ข้อความที่เก็บใน JSON (itemsJson) — ไม่ต้องกันสูตรชีต */
+function plainText(value, maxLen) {
+  return String(value === undefined || value === null ? '' : value).trim().slice(0, maxLen)
+}
+
+function cleanRef(value) {
+  const s = String(value || '').trim()
+  return /^[A-Za-z0-9-]{8,64}$/.test(s) ? s : ''
+}
+
+/** โฟลเดอร์ Drive ตามชื่อ — ข้ามโฟลเดอร์ในถังขยะ, ไม่มี/ถูกลบ → สร้างใหม่ · จำ id ไว้ใน Script Properties */
+function driveFolder(name) {
+  const props = PropertiesService.getScriptProperties()
+  const key = 'folder:' + name
+  const savedId = props.getProperty(key)
+  if (savedId) {
+    try {
+      const f = DriveApp.getFolderById(savedId)
+      if (!f.isTrashed()) return f
+    } catch (err) {
+      // ถูกลบถาวร/ไม่มีสิทธิ์ → หาใหม่
+    }
+  }
+  const it = DriveApp.getFoldersByName(name)
+  let folder = null
+  while (it.hasNext()) {
+    const f = it.next()
+    if (!f.isTrashed()) {
+      folder = f
+      break
+    }
+  }
+  if (!folder) folder = DriveApp.createFolder(name)
+  props.setProperty(key, folder.getId())
+  return folder
+}
+
+/** เติมหัวคอลัมน์ที่ขาด (ต่อท้าย) แล้วคืน index ตามหัวจริง */
+function ensureHeaders(sheet, names) {
+  const width = Math.max(sheet.getLastColumn(), 1)
+  const headers = sheet.getRange(1, 1, 1, width).getValues()[0].map((h) => String(h).trim())
+  let next = headers.length
+  while (next > 0 && headers[next - 1] === '') next--
+  names.forEach((n) => {
+    if (headers.indexOf(n) < 0) {
+      sheet.getRange(1, next + 1).setValue(n)
+      headers[next] = n
+      next++
+    }
+  })
+  const idx = {}
+  headers.forEach((h, i) => {
+    if (h) idx[h] = i
+  })
+  return idx
+}
+
+/** หาแถวที่ clientRef ตรง (ดูเฉพาะ 300 แถวล่าสุด — กดซ้ำเกิดภายในไม่กี่นาที) → ค่าในคอลัมน์ idCol */
+function findByClientRef(sheet, refCol, idCol, ref) {
+  if (!ref || refCol === undefined) return ''
+  const last = sheet.getLastRow()
+  if (last < 2) return ''
+  const start = Math.max(2, last - 299)
+  const width = Math.max(refCol, idCol) + 1
+  const rows = sheet.getRange(start, 1, last - start + 1, width).getValues()
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (String(rows[i][refCol]) === ref) return String(rows[i][idCol])
+  }
+  return ''
 }
 
 function sheetByName(name) {
@@ -67,28 +205,38 @@ function rowsAsObjects(sheet) {
   })
 }
 
+const CATEGORY_ALIASES = { kr: 'kr', korea: 'kr', 'เกาหลี': 'kr', jp: 'jp', japan: 'jp', 'ญี่ปุ่น': 'jp' }
+
 function readProducts() {
   const sheet = sheetByName(PRODUCTS_SHEET)
+  if (!sheet) return []
   return rowsAsObjects(sheet)
-    .filter((p) => p.id)
-    .map((p) => ({
-      id: String(p.id),
-      name: p.name,
-      category: p.category,
-      brand: p.brand || '',
-      type: p.type || '',
-      price: Number(p.price),
-      imageUrl: p.imageUrl,
-      description: p.description || '',
-      deadline: p.deadline || '',
-      variants: p.variants
-        ? String(p.variants)
-            .split(',')
-            .map((v) => v.trim())
-            .filter(Boolean)
-        : [],
-      available: String(p.available).toUpperCase() === 'TRUE',
-    }))
+    .filter((p) => p.id !== '' && p.id !== null && p.id !== undefined)
+    .map((p) => {
+      const price = Number(p.price)
+      const category = CATEGORY_ALIASES[String(p.category).trim().toLowerCase()] || ''
+      return {
+        id: String(p.id).trim(),
+        name: String(p.name || ''),
+        category: category || 'kr',
+        brand: p.brand || '',
+        type: p.type || '',
+        price: price,
+        imageUrl: p.imageUrl || '',
+        description: p.description || '',
+        // วันที่ในชีตเป็น Date → yyyy-MM-dd เวลาไทย (แอปเทียบกับวันนี้เพื่อปิดรับ)
+        deadline:
+          isDate(p.deadline) ? Utilities.formatDate(p.deadline, 'Asia/Bangkok', 'yyyy-MM-dd') : String(p.deadline || ''),
+        variants: p.variants
+          ? String(p.variants)
+              .split(',')
+              .map((v) => v.trim())
+              .filter(Boolean)
+          : [],
+        // ราคาเสีย/ไม่มีประเทศ → ซ่อนปุ่มสั่ง ไม่ให้ขายราคา 0
+        available: String(p.available).trim().toUpperCase() === 'TRUE' && isFinite(price) && price > 0 && Boolean(category),
+      }
+    })
 }
 
 function settingsMap(spreadsheet) {
@@ -135,65 +283,164 @@ function readSettings() {
   }
 }
 
+/** ข้อมูลออเดอร์ที่คนมีรหัสเห็นได้ — ไม่ส่งที่อยู่/เบอร์เต็มออกไป (รหัสออเดอร์เดาได้ไม่ยากนัก) */
 function findOrder(orderId) {
+  const id = String(orderId || '').trim().toUpperCase()
+  if (!id) return null
   const sheet = sheetByName(ORDERS_SHEET)
-  const match = rowsAsObjects(sheet).find((o) => String(o.orderId) === orderId)
+  if (!sheet) return null
+  const match = rowsAsObjects(sheet).find((o) => String(o.orderId).trim().toUpperCase() === id)
   if (!match) return null
+  let items = []
+  try {
+    items = JSON.parse(match.itemsJson || '[]')
+  } catch (err) {
+    items = []
+  }
+  const phone = String(match.customerPhone || '').replace(/\D/g, '')
 
   return {
-    id: match.orderId,
-    customerName: match.customerName,
-    customerPhone: match.customerPhone,
-    lineId: match.lineId || '',
-    address: match.address,
-    note: match.note,
-    items: JSON.parse(match.itemsJson || '[]'),
+    id: String(match.orderId),
+    customerName: String(match.customerName || '').split(' ')[0],
+    customerPhone: phone ? '••••••' + phone.slice(-4) : '',
+    lineId: '',
+    address: '',
+    note: '',
+    items: items,
     total: Number(match.total),
-    slipUrl: match.slipUrl,
-    status: match.status,
+    slipUrl: '',
+    status: String(match.status || 'pending').trim(),
     createdAt: match.createdAt,
   }
 }
 
+/**
+ * สร้างออเดอร์ — ลูกค้าโอนเงินแล้ว จึง "ไม่ปฏิเสธ" เรื่องที่ตรวจทีหลังได้ (ราคาไม่ตรง/สินค้าหมด/ฝากหาหมดอายุ/สลิปเก็บไม่ได้)
+ * แต่บันทึกไว้ในคอลัมน์ flags ให้แอดมินตรวจ · ปฏิเสธเฉพาะข้อมูลที่ใช้ไม่ได้จริง (ตะกร้าว่าง ไม่มีสลิป ไม่มีชื่อ/เบอร์)
+ */
 function createOrder(body) {
-  const orderId = 'HL' + Utilities.getUuid().slice(0, 8).toUpperCase()
-  const slipUrl = saveSlipImage(body.slipBase64, body.slipFileName, orderId)
+  const items = Array.isArray(body.items) ? body.items : []
+  if (items.length === 0) return invalid('ตะกร้าว่าง กลับไปเลือกสินค้าก่อน')
+  if (items.length > MAX_ORDER_LINES) return invalid('สินค้าในตะกร้าเยอะเกินไป แยกเป็นหลายออเดอร์')
+  if (!String(body.customerName || '').trim() || !String(body.customerPhone || '').trim()) {
+    return invalid('กรอกชื่อและเบอร์โทรศัพท์ก่อนยืนยัน')
+  }
+  const slipBase64 = String(body.slipBase64 || '')
+  if (!slipBase64) return invalid('แนบรูปสลิปโอนเงินก่อนยืนยัน')
+  if (slipBase64.length > MAX_SLIP_BASE64) return invalid('รูปสลิปใหญ่เกินไป ลองแคปหน้าจอสลิปแล้วแนบใหม่')
+  const clientRef = cleanRef(body.clientRef)
 
-  const sheet = sheetByName(ORDERS_SHEET)
-  sheet.appendRow([
-    orderId,
-    new Date(),
-    body.customerName,
-    body.customerPhone,
-    body.address,
-    body.note || '',
-    JSON.stringify(body.items),
-    body.total,
-    slipUrl,
-    'pending',
-    body.lineId || '',
-  ])
+  const cleanItems = items.map((i) => ({
+    productId: plainText(i.productId, 40),
+    name: plainText(i.name, 200),
+    price: Number(i.price) || 0,
+    imageUrl: String(i.imageUrl || '').slice(0, 500),
+    qty: Math.min(99, Math.max(1, Math.floor(Number(i.qty)) || 1)),
+    variant: i.variant ? plainText(i.variant, 100) : undefined,
+    requestId: i.requestId ? String(i.requestId).trim().toUpperCase() : undefined,
+    category: i.category === 'jp' || i.category === 'kr' ? i.category : undefined,
+  }))
 
-  // ของฝากหาที่อยู่ในออเดอร์นี้ → สถานะ ordered + จดเลขออเดอร์ไว้ใน adminNote
-  ;(body.items || []).forEach((item) => {
-    if (item.requestId) markRequestOrdered(String(item.requestId), orderId)
+  // กดซ้ำ (เน็ตหลุดหลังส่ง) → คืนออเดอร์เดิม ก่อนเปลืองเวลาอัปโหลดสลิปซ้ำ
+  if (clientRef) {
+    const sheet = sheetByName(ORDERS_SHEET)
+    const existing = findByClientRef(sheet, headerIndex(sheet).clientRef, 0, clientRef)
+    if (existing) return { orderId: existing, duplicate: true }
+  }
+
+  const orderId = 'HL' + Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase()
+  const flags = []
+  let slipUrl = ''
+  let slipFile = null
+  try {
+    slipFile = saveSlipImage(slipBase64, body.slipFileName, orderId)
+    slipUrl = 'https://drive.google.com/uc?id=' + slipFile.getId()
+  } catch (err) {
+    console.error('slip upload failed', orderId, err)
+    flags.push('สลิปอัปโหลดไม่สำเร็จ — ขอสลิปทาง LINE')
+  }
+
+  return withLock(() => {
+    const sheet = sheetByName(ORDERS_SHEET)
+    const idx = ensureOrderHeaders(sheet)
+    // เช็คซ้ำอีกรอบใน lock: คำขอซ้ำ 2 อันที่มาพร้อมกัน
+    const existing = clientRef ? findByClientRef(sheet, idx.clientRef, 0, clientRef) : ''
+    if (existing) {
+      if (slipFile) slipFile.setTrashed(true)
+      return { orderId: existing, duplicate: true }
+    }
+
+    checkOrderItems(cleanItems, Number(body.total), flags)
+
+    const row = new Array(Math.max(sheet.getLastColumn(), ORDER_LEGACY_HEADERS.length)).fill('')
+    ;[
+      orderId,
+      new Date(),
+      cleanText(body.customerName, 100),
+      "'" + String(body.customerPhone || '').replace(/[^\d+]/g, '').slice(0, 16), // ' นำหน้า ให้ชีตเก็บเลข 0 ตัวแรก
+      cleanText(body.address, 500),
+      cleanText(body.note, 500),
+      JSON.stringify(cleanItems),
+      Number(body.total) || 0,
+      slipUrl,
+      'pending',
+      cleanText(body.lineId, 60),
+    ].forEach((v, i) => (row[i] = v))
+    if (idx.clientRef !== undefined) row[idx.clientRef] = clientRef
+    if (idx.flags !== undefined) row[idx.flags] = flags.join(' | ')
+    sheet.appendRow(row)
+
+    // ของฝากหาที่อยู่ในออเดอร์นี้ → สถานะ ordered + จดเลขออเดอร์ไว้ใน adminNote
+    cleanItems.forEach((item) => {
+      if (item.requestId) markRequestOrdered(item.requestId, orderId)
+    })
+
+    return { orderId: orderId, slipSaved: Boolean(slipUrl) }
   })
+}
 
-  return orderId
+function ensureOrderHeaders(sheet) {
+  // ชีตเก่ามีหัวแค่ 10 คอลัมน์ แต่เขียน lineId ไว้คอลัมน์ที่ 11 แล้ว — ใส่หัวให้ก่อน คอลัมน์ใหม่จะได้ไม่ทับ
+  const h11 = sheet.getRange(1, 11).getValue()
+  if (String(h11).trim() === '') sheet.getRange(1, 11).setValue('lineId')
+  return ensureHeaders(sheet, ORDER_EXTRA_HEADERS)
+}
+
+/** เทียบตะกร้ากับข้อมูลล่าสุด → เพิ่มข้อความใน flags (ไม่ปฏิเสธออเดอร์) */
+function checkOrderItems(items, total, flags) {
+  const products = {}
+  readProducts().forEach((p) => (products[p.id] = p))
+  const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd')
+  let sum = 0
+  items.forEach((item) => {
+    sum += item.price * item.qty
+    if (item.requestId) {
+      const r = findRequest(item.requestId)
+      if (!r) flags.push(item.requestId + ' ไม่พบคำขอ')
+      else if (r.status === 'expired') flags.push(item.requestId + ' ราคาหมดอายุก่อนจ่าย')
+      else if (r.status !== 'accepted' && r.status !== 'quoted') flags.push(item.requestId + ' สถานะ ' + r.status)
+      else if (Number(r.quote) !== item.price) flags.push(item.requestId + ' ราคาในตะกร้า ' + item.price + ' ≠ ' + r.quote)
+      return
+    }
+    const p = products[item.productId]
+    if (!p) flags.push(item.productId + ' ไม่มีในร้าน')
+    else if (!p.available) flags.push(item.productId + ' สินค้าหมด')
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(p.deadline) && p.deadline < today) flags.push(item.productId + ' เลยวันปิดรับ ' + p.deadline)
+    else if (p.price !== item.price) flags.push(item.productId + ' ราคาในตะกร้า ' + item.price + ' ≠ ' + p.price)
+  })
+  if (Math.abs(sum - total) > 0.5) flags.push('ยอดรวม ' + total + ' ≠ ผลรวมรายการ ' + sum)
 }
 
 function saveSlipImage(base64, fileName, orderId) {
-  const folders = DriveApp.getFoldersByName(SLIP_FOLDER_NAME)
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(SLIP_FOLDER_NAME)
-
+  const folder = driveFolder(SLIP_FOLDER_NAME)
   const bytes = Utilities.base64Decode(base64)
-  const ext = (fileName || '').split('.').pop().toLowerCase()
+  const safeName = String(fileName || 'slip.jpg').replace(/[^\w.\-]/g, '_').slice(0, 80)
+  const ext = safeName.split('.').pop().toLowerCase()
   const mimeType = ext === 'png' ? 'image/png' : 'image/jpeg'
-  const blob = Utilities.newBlob(bytes, mimeType, `${orderId}_${fileName || 'slip.jpg'}`)
-
+  const blob = Utilities.newBlob(bytes, mimeType, orderId + '_' + safeName)
   const file = folder.createFile(blob)
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW)
-  return `https://drive.google.com/uc?id=${file.getId()}`
+  return file
 }
 
 // ───────────────────────────── สูตรราคา ─────────────────────────────
@@ -225,10 +472,14 @@ function settingNumber(value, fallback) {
   return /%$/.test(s) ? n / 100 : n
 }
 
+// ต้องมากกว่า 0 — ค่าอื่นเป็น 0 ได้ (packFee) แต่ห้ามติดลบ · ตรงกับ POSITIVE_KEYS ใน pricing.ts
+const PRICING_POSITIVE = ['rate_kr', 'rate_jp', 'shipPerKg_kr', 'shipPerKg_jp', 'quoteValidHours']
+
 function haulioPricing(map) {
   const out = {}
   Object.keys(PRICING_DEFAULTS).forEach((k) => {
-    out[k] = settingNumber((map || {})[k], PRICING_DEFAULTS[k])
+    const v = settingNumber((map || {})[k], PRICING_DEFAULTS[k])
+    out[k] = v < 0 || (v === 0 && PRICING_POSITIVE.indexOf(k) >= 0) ? PRICING_DEFAULTS[k] : v
   })
   return out
 }
@@ -282,10 +533,11 @@ function haulioLineMessage(q) {
 
 // ───────────────────────────── ฝากหา (Requests) ─────────────────────────────
 
-function requestsSheet(spreadsheet) {
+/** แท็บ Requests — create=true สร้างให้ถ้ายังไม่มี (เรียกใน lock เท่านั้น) · false → null ถ้าไม่มี */
+function requestsSheet(spreadsheet, create) {
   const ss = spreadsheet || SpreadsheetApp.openById(SHEET_ID)
   let sheet = ss.getSheetByName(REQUESTS_SHEET)
-  if (!sheet) {
+  if (!sheet && create !== false) {
     sheet = ss.insertSheet(REQUESTS_SHEET)
     sheet.appendRow(REQUEST_HEADERS)
     sheet.setFrozenRows(1)
@@ -295,56 +547,97 @@ function requestsSheet(spreadsheet) {
 
 /** index คอลัมน์ (0-based) ตามหัวตารางจริงในชีต — แอดมินสลับคอลัมน์ได้ ขอแค่ชื่อหัวตรง */
 function headerIndex(sheet) {
-  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
+  const width = Math.max(sheet.getLastColumn(), 1)
+  const headers = sheet.getRange(1, 1, 1, width).getValues()[0]
   const idx = {}
-  headers.forEach((h, i) => (idx[String(h).trim()] = i))
+  headers.forEach((h, i) => {
+    const k = String(h).trim()
+    if (k) idx[k] = i
+  })
   return idx
 }
 
 const REQUEST_ID_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // ไม่มี 0/O/1/I/L ที่อ่านสับสน
 
 function newRequestId(existing) {
-  for (let attempt = 0; attempt < 20; attempt++) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    // 4 ตัว = 810,000 แบบ ถ้าสุ่มชนบ่อย (คำขอเยอะมาก) ขยับเป็น 5 ตัว
+    const len = attempt < 20 ? 4 : 5
     let id = 'REQ-'
-    for (let i = 0; i < 4; i++) id += REQUEST_ID_ALPHABET[Math.floor(Math.random() * REQUEST_ID_ALPHABET.length)]
+    for (let i = 0; i < len; i++) id += REQUEST_ID_ALPHABET[Math.floor(Math.random() * REQUEST_ID_ALPHABET.length)]
     if (!existing[id]) return id
   }
   throw new Error('cannot allocate request id')
 }
 
 function createRequest(body) {
-  const photos = (body.photos || []).slice(0, 5)
-  if (photos.length === 0) return { error: 'ต้องแนบรูปอย่างน้อย 1 รูป' }
+  const photos = Array.isArray(body.photos) ? body.photos : []
+  if (photos.length === 0) return invalid('ต้องแนบรูปอย่างน้อย 1 รูป')
+  if (photos.length > MAX_PHOTOS) return invalid('แนบรูปได้สูงสุด ' + MAX_PHOTOS + ' รูป')
+  for (let i = 0; i < photos.length; i++) {
+    const b = String((photos[i] && photos[i].base64) || '')
+    if (!b) return invalid('รูปที่ ' + (i + 1) + ' เสีย ลองแนบใหม่')
+    if (b.length > MAX_PHOTO_BASE64) return invalid('รูปที่ ' + (i + 1) + ' ใหญ่เกินไป ลองแนบใหม่')
+  }
+  if (!String(body.title || '').trim()) return invalid('กรอกชื่อสินค้า / แบรนด์')
+  if (!String(body.lineName || '').trim() || !String(body.phone || '').trim()) return invalid('กรอกชื่อ LINE และเบอร์โทรศัพท์')
+  const clientRef = cleanRef(body.clientRef)
 
-  const lock = LockService.getScriptLock()
-  lock.waitLock(20000)
-  try {
+  // กดซ้ำหลังเน็ตหลุด → คืนรหัสเดิม ไม่อัปโหลดรูปซ้ำ
+  if (clientRef) {
+    const sheet = requestsSheet(null, false)
+    if (sheet) {
+      const idx = headerIndex(sheet)
+      const existing = findByClientRef(sheet, idx.clientRef, idx.requestId, clientRef)
+      if (existing) return { requestId: existing, duplicate: true }
+    }
+  }
+
+  // อัปโหลดรูปก่อนเข้า lock (ช้า ไม่ควรขวางคนอื่น) ตั้งชื่อชั่วคราว แล้วค่อยเปลี่ยนเป็นรหัสคำขอ
+  const tempKey = clientRef || Utilities.getUuid()
+  const files = []
+  photos.forEach((p, i) => {
+    try {
+      files.push(saveRequestPhoto(p.base64, tempKey, i + 1))
+    } catch (err) {
+      console.error('request photo upload failed', tempKey, i + 1, err)
+    }
+  })
+  if (files.length === 0) {
+    return { error: 'server', message: 'อัปโหลดรูปไม่สำเร็จ ลองส่งอีกครั้ง หรือส่งรูปทาง LINE OA' }
+  }
+
+  const result = withLock(() => {
     const sheet = requestsSheet()
-    const idx = headerIndex(sheet)
+    const idx = ensureHeaders(sheet, ['clientRef'])
+    const existingRef = findByClientRef(sheet, idx.clientRef, idx.requestId, clientRef)
+    if (existingRef) return { requestId: existingRef, duplicate: true }
+
     const existing = {}
     if (sheet.getLastRow() > 1) {
       sheet
         .getRange(2, idx.requestId + 1, sheet.getLastRow() - 1, 1)
         .getValues()
-        .forEach((r) => (existing[r[0]] = true))
+        .forEach((r) => (existing[String(r[0]).trim().toUpperCase()] = true))
     }
     const requestId = newRequestId(existing)
-    const photoUrls = photos.map((p, i) => saveRequestPhoto(p.base64, requestId, i + 1))
-
+    const note = cleanText(body.note, 1000)
     const values = {
       requestId: requestId,
       createdAt: new Date(),
-      customerName: body.customerName || '',
-      lineName: body.lineName || '',
-      phone: "'" + String(body.phone || ''), // ' นำหน้า ให้ชีตเก็บเลข 0 ตัวแรกไว้
+      customerName: cleanText(body.customerName, 100),
+      lineName: cleanText(body.lineName, 100),
+      phone: "'" + String(body.phone || '').replace(/[^\d+]/g, '').slice(0, 16), // ' นำหน้า ให้ชีตเก็บเลข 0 ตัวแรกไว้
       country: body.country === 'jp' ? 'jp' : 'kr',
-      title: body.title || '',
-      link: body.link || '',
-      photoUrls: photoUrls.join(', '),
-      qty: Math.max(1, Number(body.qty) || 1),
-      options: body.options || '',
-      note: body.note || '',
+      title: cleanText(body.title, 200),
+      link: /^https?:\/\//i.test(String(body.link || '').trim()) ? String(body.link).trim().slice(0, 500) : '',
+      photoUrls: files.map((f) => photoUrl(f)).join(', '),
+      qty: Math.min(99, Math.max(1, Math.floor(Number(body.qty)) || 1)),
+      options: cleanText(body.options, 200),
+      note: note,
       status: 'new',
+      adminNote: files.length < photos.length ? 'รูปอัปโหลดได้ ' + files.length + '/' + photos.length : '',
+      clientRef: clientRef,
     }
     const row = new Array(sheet.getLastColumn()).fill('')
     Object.keys(values).forEach((k) => {
@@ -352,89 +645,116 @@ function createRequest(body) {
     })
     sheet.appendRow(row)
     return { requestId: requestId }
-  } finally {
-    lock.releaseLock()
+  })
+
+  if (result.duplicate) {
+    // อีกคำขอที่มาพร้อมกันบันทึกไปแล้ว — ทิ้งรูปชุดนี้
+    files.forEach((f) => f.setTrashed(true))
+  } else {
+    files.forEach((f, i) => {
+      try {
+        f.setName(result.requestId + '_' + (i + 1) + '.jpg')
+      } catch (err) {
+        // ชื่อไฟล์ไม่สำคัญ
+      }
+    })
   }
+  return result
 }
 
-function saveRequestPhoto(base64, requestId, n) {
-  const folders = DriveApp.getFoldersByName(REQUEST_FOLDER_NAME)
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(REQUEST_FOLDER_NAME)
-  const blob = Utilities.newBlob(Utilities.base64Decode(base64), 'image/jpeg', requestId + '_' + n + '.jpg')
+function saveRequestPhoto(base64, key, n) {
+  const folder = driveFolder(REQUEST_FOLDER_NAME)
+  const blob = Utilities.newBlob(Utilities.base64Decode(base64), 'image/jpeg', key + '_' + n + '.jpg')
   const file = folder.createFile(blob)
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW)
-  // ลิงก์ thumbnail เปิดเป็นรูปใน <img> ได้เสถียรกว่า uc?id=
+  return file
+}
+
+// ลิงก์ thumbnail เปิดเป็นรูปใน <img> ได้เสถียรกว่า uc?id=
+function photoUrl(file) {
   return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1600'
 }
 
 function findRequestRow(sheet, idx, requestId) {
-  if (sheet.getLastRow() < 2) return -1
+  if (idx.requestId === undefined || sheet.getLastRow() < 2) return -1
+  const want = String(requestId || '').trim().toUpperCase()
+  if (!want) return -1
   const ids = sheet.getRange(2, idx.requestId + 1, sheet.getLastRow() - 1, 1).getValues()
   for (let i = 0; i < ids.length; i++) {
-    if (String(ids[i][0]).trim().toUpperCase() === String(requestId).trim().toUpperCase()) return i + 2
+    if (String(ids[i][0]).trim().toUpperCase() === want) return i + 2
   }
   return -1
 }
 
+/** ใบเสนอราคาหมดอายุทั้งตอน quoted และ accepted (ยืนยันแล้วแต่ยังไม่จ่าย) — ordered แล้วไม่หมดอายุ */
 function isExpired(status, expiresAt) {
-  return status === 'quoted' && expiresAt instanceof Date && expiresAt.getTime() < Date.now()
+  return (status === 'quoted' || status === 'accepted') && isDate(expiresAt) && expiresAt.getTime() < Date.now()
 }
 
 /** ข้อมูลที่ลูกค้าเห็น — ไม่ส่งเบอร์/ชื่อ LINE/ต้นทุน/โน้ตแอดมินออกไป */
 function findRequest(requestId) {
   if (!requestId) return null
-  const sheet = requestsSheet()
+  const sheet = requestsSheet(null, false)
+  if (!sheet) return null
   const idx = headerIndex(sheet)
   const rowNum = findRequestRow(sheet, idx, requestId)
   if (rowNum < 0) return null
   const r = sheet.getRange(rowNum, 1, 1, sheet.getLastColumn()).getValues()[0]
   const get = (k) => (idx[k] === undefined ? '' : r[idx[k]])
 
-  let status = String(get('status') || 'new').trim()
+  let status = String(get('status') || 'new').trim().toLowerCase()
   if (REQUEST_STATUSES.indexOf(status) < 0) status = 'new'
   const expiresAt = get('quoteExpiresAt')
   if (isExpired(status, expiresAt)) status = 'expired'
   const quote = Number(get('quote'))
+  // แอดมินตั้ง quoted แต่ลืมใส่ราคา → ยังถือว่ารอแจ้งราคา (ไม่ให้กดยืนยันราคา 0)
+  if ((status === 'quoted' || status === 'accepted') && !(quote > 0)) status = 'new'
 
   return {
     id: String(get('requestId')),
     createdAt: get('createdAt'),
     country: get('country') === 'jp' ? 'jp' : 'kr',
-    title: get('title'),
-    link: get('link'),
+    title: String(get('title')),
+    link: String(get('link')),
     photoUrls: String(get('photoUrls') || '')
       .split(',')
       .map((u) => u.trim())
       .filter(Boolean),
     qty: Number(get('qty')) || 1,
-    options: get('options'),
-    note: get('note'),
+    options: String(get('options')),
+    note: String(get('note')),
     quote: quote > 0 && status !== 'new' ? quote : null,
-    quoteExpiresAt: expiresAt instanceof Date ? expiresAt.toISOString() : '',
+    quoteExpiresAt: isDate(expiresAt) ? expiresAt.toISOString() : '',
     status: status,
   }
 }
 
-/** ลูกค้ากด "ยืนยันสั่ง" → accepted (เฉพาะใบเสนอราคาที่ยังไม่หมดอายุ) */
+/**
+ * ลูกค้ากด "ยืนยันสั่ง" → accepted (เฉพาะใบเสนอราคาที่ยังไม่หมดอายุ)
+ * ยืนยันไม่ได้ → { ok: false, status } บอกสถานะจริง (expired / ordered / unavailable / new) ให้แอปแสดงเหตุผล
+ */
 function acceptRequest(requestId) {
-  const sheet = requestsSheet()
-  const idx = headerIndex(sheet)
-  const rowNum = findRequestRow(sheet, idx, requestId)
-  if (rowNum < 0) return { ok: false, error: 'not found' }
-  const statusCell = sheet.getRange(rowNum, idx.status + 1)
-  const status = String(statusCell.getValue()).trim()
-  const expiresAt = sheet.getRange(rowNum, idx.quoteExpiresAt + 1).getValue()
-  if (status === 'accepted') return { ok: true }
-  if (status !== 'quoted' || isExpired(status, expiresAt)) return { ok: false, error: 'not quoted' }
-  statusCell.setValue('accepted')
-  return { ok: true }
+  return withLock(() => {
+    const sheet = requestsSheet(null, false)
+    if (!sheet) return { ok: false, status: 'unavailable' }
+    const idx = headerIndex(sheet)
+    const rowNum = findRequestRow(sheet, idx, requestId)
+    if (rowNum < 0 || idx.status === undefined) return { ok: false, status: 'unavailable' }
+    const current = findRequest(requestId)
+    if (current.status === 'accepted') return { ok: true }
+    if (current.status !== 'quoted') return { ok: false, status: current.status }
+    sheet.getRange(rowNum, idx.status + 1).setValue('accepted')
+    return { ok: true }
+  })
 }
 
+/** เรียกจาก createOrder (อยู่ใน lock แล้ว) */
 function markRequestOrdered(requestId, orderId) {
-  const sheet = requestsSheet()
+  const sheet = requestsSheet(null, false)
+  if (!sheet) return
   const idx = headerIndex(sheet)
   const rowNum = findRequestRow(sheet, idx, requestId)
-  if (rowNum < 0) return
+  if (rowNum < 0 || idx.status === undefined) return
   sheet.getRange(rowNum, idx.status + 1).setValue('ordered')
   if (idx.adminNote !== undefined) {
     const cell = sheet.getRange(rowNum, idx.adminNote + 1)
@@ -453,7 +773,7 @@ function formatThaiDate(d) {
  * - status = quoted และยังไม่มีวันหมดอายุ → ตอนนี้ + quoteValidHours
  * - มี quote → เติมข้อความ lineMessage ให้ copy ไปส่งใน LINE
  */
-function refreshRequestRow(sheet, rowNum, pricing, siteUrl, forceQuote) {
+function refreshRequestRow(sheet, rowNum, pricing, siteUrl, forceQuote, renewExpiry) {
   const idx = headerIndex(sheet)
   const range = sheet.getRange(rowNum, 1, 1, sheet.getLastColumn())
   const r = range.getValues()[0]
@@ -470,7 +790,9 @@ function refreshRequestRow(sheet, rowNum, pricing, siteUrl, forceQuote) {
   }
 
   let expiresAt = get('quoteExpiresAt')
-  if (String(get('status')).trim() === 'quoted' && !(expiresAt instanceof Date)) {
+  // แจ้งราคาใหม่หลังราคาเดิมหมดอายุ (แอดมินแก้ status/ราคา) → นับเวลาใหม่ ไม่งั้นลูกค้าเห็น "หมดอายุ" ทันที
+  const stale = isDate(expiresAt) && expiresAt.getTime() < Date.now()
+  if (String(get('status')).trim() === 'quoted' && (!(isDate(expiresAt)) || (renewExpiry && stale))) {
     expiresAt = new Date(Date.now() + pricing.quoteValidHours * 3600 * 1000)
     set('quoteExpiresAt', expiresAt)
   }
@@ -485,7 +807,7 @@ function refreshRequestRow(sheet, rowNum, pricing, siteUrl, forceQuote) {
         qty: get('qty'),
         options: get('options'),
         price: quote,
-        expiresAt: expiresAt instanceof Date ? formatThaiDate(expiresAt) : '',
+        expiresAt: isDate(expiresAt) ? formatThaiDate(expiresAt) : '',
         trackUrl: siteUrl ? String(siteUrl).replace(/\/?$/, '/') + '#/request/' + get('requestId') : '',
       }),
     )
@@ -501,11 +823,13 @@ function onEdit(e) {
   for (let c = e.range.getColumn(); c <= e.range.getLastColumn(); c++) editedCols.push(c - 1)
   const priceInputs = ['originPrice', 'weightKg', 'country'].map((k) => idx[k])
   const forceQuote = editedCols.some((c) => priceInputs.indexOf(c) >= 0)
+  const renewInputs = ['status', 'originPrice', 'weightKg', 'quote'].map((k) => idx[k])
+  const renewExpiry = editedCols.some((c) => renewInputs.indexOf(c) >= 0)
 
   const settings = settingsMap(e.source)
   const pricing = haulioPricing(settings)
   for (let row = e.range.getRow(); row <= e.range.getLastRow(); row++) {
-    refreshRequestRow(sheet, row, pricing, settings.siteUrl, forceQuote)
+    refreshRequestRow(sheet, row, pricing, settings.siteUrl, forceQuote, renewExpiry)
   }
 }
 
