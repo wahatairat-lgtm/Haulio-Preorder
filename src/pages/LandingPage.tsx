@@ -5,7 +5,7 @@ import WindowLabel from '../components/WindowLabel'
 import { cachedProducts, cachedSettings, fetchProducts, fetchSettings } from '../lib/api'
 import { baht } from '../lib/format'
 import { POLICY } from '../lib/policy'
-import { productImage } from '../lib/image'
+import { hasProductImage, productImage } from '../lib/image'
 import { CATEGORY_LABEL, openCategories } from '../lib/rounds'
 import type { Category, Product, Schedule } from '../types'
 import { Button, Icon, ProductImage, Reveal, type IconName } from '../ui'
@@ -78,8 +78,8 @@ export default function LandingPage() {
   // สินค้าแนะนำ: รายการที่มีรูปจริงก่อน ไม่งั้นใช้ 6 ชิ้นแรกของประเทศที่เปิดรอบ
   const picks = useMemo(() => {
     const byId = new Map(products.map((p) => [p.id, p]))
-    const withPhoto = openCats.flatMap((c) => PICK_IDS[c]).map((id) => byId.get(id)).filter((p): p is Product => Boolean(p?.available)).slice(0, 6)
-    return withPhoto.length >= 3 ? withPhoto : products.filter((p) => openCats.includes(p.category) && p.available).slice(0, 6)
+    const withPhoto = openCats.flatMap((c) => PICK_IDS[c]).map((id) => byId.get(id)).filter((p): p is Product => Boolean(p?.available) && hasProductImage(p!)).slice(0, 6)
+    return withPhoto.length >= 3 ? withPhoto : products.filter((p) => openCats.includes(p.category) && p.available && hasProductImage(p)).slice(0, 6)
   }, [products, openCats])
 
   return (

@@ -7,6 +7,7 @@ import WindowLabel from '../components/WindowLabel'
 import { useCart } from '../context/CartContext'
 import { cachedProducts, cachedSettings, fetchProducts, fetchSettings } from '../lib/api'
 import { productType, typesIn } from '../lib/categorize'
+import { hasProductImage } from '../lib/image'
 import { CATEGORY_LABEL, openCategories } from '../lib/rounds'
 import { searchProducts } from '../lib/search'
 import type { Category, Product, Schedule } from '../types'
@@ -41,11 +42,15 @@ export default function CatalogPage() {
       .catch(() => {})
   }, [])
 
-  const inTab = useMemo(() => products.filter((p) => p.category === tab), [products, tab])
+  // การ์ดที่ไม่มีรูป (ไม่มี imageUrl/ไฟล์รูป หรือโหลดรูปไม่ขึ้น) ไม่แสดง
+  const [brokenImages, setBrokenImages] = useState<ReadonlySet<string>>(() => new Set())
+  const markBroken = (id: string) => setBrokenImages((prev) => (prev.has(id) ? prev : new Set(prev).add(id)))
+  const shown = useMemo(() => products.filter((p) => hasProductImage(p) && !brokenImages.has(p.id)), [products, brokenImages])
+  const inTab = useMemo(() => shown.filter((p) => p.category === tab), [shown, tab])
   const otherTab: Category | null = openCats.find((c) => c !== tab) ?? null
   const otherHits = useMemo(
-    () => (otherTab && query.trim() ? searchProducts(products.filter((p) => p.category === otherTab), query).length : 0),
-    [products, otherTab, query],
+    () => (otherTab && query.trim() ? searchProducts(shown.filter((p) => p.category === otherTab), query).length : 0),
+    [shown, otherTab, query],
   )
   const types = useMemo(() => typesIn(inTab), [inTab])
   // พิมพ์ค้นหา = ค้นทั้งแท็บ (ไม่ติดตัวกรองหมวด) / ไม่ค้น = กรองตาม chip
@@ -66,7 +71,7 @@ export default function CatalogPage() {
   }
 
   const range = schedule?.[tab]
-  const counts = useMemo(() => ({ kr: products.filter((p) => p.category === 'kr').length, jp: products.filter((p) => p.category === 'jp').length }), [products])
+  const counts = useMemo(() => ({ kr: shown.filter((p) => p.category === 'kr').length, jp: shown.filter((p) => p.category === 'jp').length }), [shown])
 
   return (
     <div className="flex flex-1 flex-col">
@@ -143,7 +148,7 @@ export default function CatalogPage() {
         )}
         <div className="grid grid-cols-2 gap-x-3 gap-y-6">
           {visible.map((p, i) => (
-            <ProductCard key={p.id} product={p} onOpen={setSelected} index={i} />
+            <ProductCard key={p.id} product={p} onOpen={setSelected} index={i} onImageError={markBroken} />
           ))}
         </div>
       </main>

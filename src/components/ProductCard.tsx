@@ -3,7 +3,7 @@ import { productImage } from '../lib/image'
 import type { Product } from '../types'
 import { cx, Icon, PriceSticker, ProductImage } from '../ui'
 
-export default function ProductCard({ product, onOpen, index = 0 }: { product: Product; onOpen: (product: Product) => void; index?: number }) {
+export default function ProductCard({ product, onOpen, index = 0, onImageError }: { product: Product; onOpen: (product: Product) => void; index?: number; onImageError?: (id: string) => void }) {
   const options = product.variants?.length ?? 0
   return (
     <article className="rise flex flex-col" style={{ ['--i' as string]: index % 8 }}>
@@ -13,6 +13,7 @@ export default function ProductCard({ product, onOpen, index = 0 }: { product: P
           alt={product.name}
           brand={product.brand}
           code={product.id}
+          onError={() => onImageError?.(product.id)}
           className={cx('aspect-4/5 w-full rounded-xl', !product.available && 'opacity-45 grayscale')}
         />
         {product.available ? (
