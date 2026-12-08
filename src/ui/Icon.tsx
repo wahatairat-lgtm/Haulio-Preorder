@@ -1,6 +1,8 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Calculator,
+  Camera,
   CaretDown,
   Check,
   CheckCircle,
@@ -8,6 +10,7 @@ import {
   Clock,
   DownloadSimple,
   House,
+  LinkSimple,
   Handbag,
   Image,
   Minus,
@@ -42,6 +45,9 @@ const ICONS = {
   expand: CaretDown,
   qr: QrCode,
   chat: ChatCircleText,
+  camera: Camera,
+  calculator: Calculator,
+  link: LinkSimple,
 } satisfies Record<string, PhosphorIcon>
 
 export type IconName = keyof typeof ICONS
