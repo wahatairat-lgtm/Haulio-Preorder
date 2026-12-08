@@ -7,7 +7,9 @@
 
 ## ด่วน (ก่อนมีออเดอร์จริง)
 
-### 1. เปิดแจ้งเตือน LINE เมื่อมีออเดอร์/ฝากหาใหม่ (~15 นาที)
+### 1. ✅ แจ้งเตือน LINE — เสร็จแล้ว 8 ธ.ค. (Version 9 · แนบรูปสลิป/รูปฝากหา · ฝากหาหลายชิ้นแจ้งรวมข้อความเดียว)
+ขั้นตอนด้านล่างเก็บไว้ใช้ตอนเพิ่มแอดมิน (ใส่ User ID เพิ่มใน `LINE_ADMIN_TO` คั่น `,`)
+
 A. หา User ID + Token
 1. เปิด LINE OA Manager https://manager.line.biz → เลือกร้าน → ตั้งค่า (⚙️) → **Messaging API** → กด **ใช้ Messaging API** (ถ้ายังไม่เปิด) → เลือก/สร้าง Provider → ตกลง
 2. เปิด LINE Developers https://developers.line.biz/console/ → Provider ของร้าน → channel ชื่อร้าน
@@ -59,7 +61,7 @@ B. ใส่ใน Apps Script
 
 ## เช็คทีหลัง (ไม่ด่วน)
 - ราคา Montbell J25–J30: เว็บ https://webshop.montbell.jp ปิดปรับปรุงตอนหาข้อมูล → เทียบราคาเยนกับ `sheet-templates/new-jp-products-report.csv` ถ้าขึ้นราคา แก้ช่อง D ใน Products
-- ลบไฟล์ทดสอบ 2 ไฟล์ (รูป 1×1) ใน Drive: https://drive.google.com → โฟลเดอร์ `Haulio Preorder Requests` และ `Haulio Preorder Slips` → ไฟล์ที่สร้าง 8 ธ.ค. เวลา ~14:13 / ~14:16
+- ลบไฟล์ทดสอบใน Drive: https://drive.google.com → โฟลเดอร์ `Haulio Preorder Requests` (ไฟล์ชื่อ REQ-QV5T, REQ-D6BE, REQ-EYJE, REQ-JNHD, REQ-4XR7, REQ-V86D + ไฟล์ 8 ธ.ค. ~14:13) และ `Haulio Preorder Slips` (~14:16)
 - Apps Script เก่า (URL ลงท้าย `oAjvio`) ในอีกบัญชี: ไม่ใช้แล้ว ปล่อยไว้หรือ Archive deployment ได้
 - ข้อความ "ไม่รับขายส่ง" ยังอยู่ใน IG Highlight / LINE auto-reply (`marketing/content/highlights.md`, `marketing/line/setup.md`) ถ้าเลิกนโยบายนี้แล้ว แก้ตอนตั้งค่า
 - E06 Fam socks: ซ่อนอยู่ (ไม่มีรูป + ขาดทุน) ถ้าจะขายต่อ ใส่รูปใน `imageUrl` และขึ้นราคา
