@@ -1,4 +1,4 @@
-import type { BankInfo, CartItem, Order, Product, Schedule } from '../types'
+import type { BankInfo, CartItem, Category, CustomerRequest, Order, Product, Schedule } from '../types'
 
 const API_URL = import.meta.env.VITE_SHEET_API_URL as string | undefined
 
@@ -9,7 +9,14 @@ function requireApiUrl(): string {
   return API_URL
 }
 
-type Settings = { bank: BankInfo; schedule: Schedule }
+export type Settings = {
+  bank: BankInfo
+  schedule: Schedule
+  /** key ดิบจากแท็บ Settings สำหรับสูตรราคา — แปลงด้วย pricingFromSettings() */
+  pricing?: Record<string, unknown>
+  /** ลิงก์แอดเพื่อน LINE OA */
+  lineOaUrl?: string
+}
 
 // Apps Script ช้าตอน cold start (หลายวินาที) — เก็บผลล่าสุดไว้ในเครื่อง เปิดซ้ำเห็นทันที แล้วค่อยอัปเดตเบื้องหลัง
 const CACHE_PREFIX = 'haulio-cache:'
@@ -93,6 +100,50 @@ export async function submitOrder(payload: NewOrderPayload): Promise<string> {
   if (!res.ok) throw new Error('ส่งออเดอร์ไม่สำเร็จ')
   const data = await res.json()
   return data.orderId as string
+}
+
+export async function fetchRequest(requestId: string): Promise<CustomerRequest | null> {
+  const data = await getJson<{ request: CustomerRequest | null }>(
+    `${requireApiUrl()}?type=request&id=${encodeURIComponent(requestId)}`,
+    'โหลดคำขอไม่สำเร็จ ลองอีกครั้ง',
+  )
+  return data.request ?? null
+}
+
+export interface NewRequestPayload {
+  photos: { base64: string }[]
+  link: string
+  title: string
+  note: string
+  country: Category
+  qty: number
+  options: string
+  lineName: string
+  phone: string
+}
+
+export async function submitRequest(payload: NewRequestPayload): Promise<string> {
+  const res = await fetch(requireApiUrl(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ action: 'createRequest', ...payload }),
+  })
+  if (!res.ok) throw new Error('ส่งคำขอไม่สำเร็จ')
+  const data = (await res.json()) as { requestId?: string; error?: string }
+  if (!data.requestId) throw new Error(data.error || 'ส่งคำขอไม่สำเร็จ')
+  return data.requestId
+}
+
+/** ลูกค้ากดยืนยันราคา → สถานะ accepted (false = ราคาหมดอายุ/ยังไม่แจ้งราคา) */
+export async function acceptRequest(requestId: string): Promise<boolean> {
+  const res = await fetch(requireApiUrl(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ action: 'acceptRequest', requestId }),
+  })
+  if (!res.ok) throw new Error('ยืนยันไม่สำเร็จ ลองอีกครั้ง')
+  const data = (await res.json()) as { ok?: boolean }
+  return Boolean(data.ok)
 }
 
 /** ย่อรูปสลิปก่อนอัปโหลด — รูปจากมือถือหลาย MB ทำให้ส่งออเดอร์ช้า สลิปอ่านออกได้ที่ 1400px */

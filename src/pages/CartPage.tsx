@@ -48,7 +48,11 @@ export default function CartPage() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="num text-base font-semibold text-on-surface">{baht(item.price)}</span>
-                <QuantityStepper value={item.qty} onChange={(n) => setQty(item.productId, n, item.variant)} />
+                {item.requestId ? (
+                  <span className="text-sm text-on-surface-variant">ฝากหา x{item.qty}</span>
+                ) : (
+                  <QuantityStepper value={item.qty} onChange={(n) => setQty(item.productId, n, item.variant)} />
+                )}
               </div>
             </div>
           </Card>

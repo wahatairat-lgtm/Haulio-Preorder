@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """แปลง Catelog.csv (export จากแท็บ Catelog) -> Products.new.csv + price-report.csv
 
-ราคาขาย = x90 ที่ต่ำสุดซึ่งให้กำไร >= 35% ของต้นทุน (markup on cost)
-แถวที่กำไรเกิน 40% (เพราะต้องลงท้าย 90) จะถูกติดธง OVER ใน price-report.csv
+ราคาขาย = สูตรใน pricing.py (docs/photo-request-spec.md ข้อ 2): ต้นทุนเยน x เรทร้าน + ค่าส่งตามน้ำหนัก
++ packFee แล้วบวก markupCatalog / minProfitCatalog ปัดขึ้นลงท้าย 90
 
-ต้นทุนบาท = Cost - Yen x เรท (ไม่ใช้ Cost - Baht ในชีต)
+- เรทที่ใส่ใน command line = เรทจริง (สคริปต์บวก fxBuffer ให้เอง)
+- น้ำหนัก: คอลัมน์ "Weight (kg)" หรือ "weight_kg" (ไม่บังคับ) ว่าง = 0.1 kg
+- Settings.csv (ไม่บังคับ) = export แท็บ Settings เพื่อใช้ค่า shipPerKg_jp / markup ฯลฯ ชุดเดียวกับแอป
+- price-report.csv: flag UNDER = ราคาเดิมต่ำกว่าสูตรใหม่ (ขาดทุน/กำไรไม่ถึงเกณฑ์)
 
-usage: python3 catalog_to_products.py Catelog.csv 0.2137
+usage: python3 catalog_to_products.py Catelog.csv 0.2137 [Settings.csv]
 """
 import csv
-import math
 import re
 import sys
 
-MIN_MARKUP = 0.35
-MAX_MARKUP = 0.40
+from pricing import load_settings, quote, round_up_to_90, weight_or_default
 # สินค้าเดียวกันที่ใน Catelog แยกแถวตามรส -> รวมเป็นสินค้าเดียวที่เลือกรสได้ (รหัสแรกเป็นรหัสหลัก)
 MERGES = [
     ("Royce Nama Chocolate", ["S01", "S02", "S03"], ["Matcha", "Au Lait", "Bitter"]),
@@ -29,12 +30,17 @@ def num(s):
 
 
 def price_ending_90(cost):
-    """x90 ที่ต่ำสุด และ >= cost * (1 + MIN_MARKUP)"""
-    floor = cost * (1 + MIN_MARKUP)
-    return max(90, math.ceil((floor - 90) / 100) * 100 + 90)
+    """(คงไว้ให้สคริปต์เก่า) x90 ที่ต่ำสุด และ >= cost x 1.35 — สูตรใหม่ใช้ pricing.quote"""
+    return round_up_to_90(cost * 1.35)
 
 
-def main(path, rate):
+def weight_of(r):
+    return weight_or_default(r.get("Weight (kg)") or r.get("weight_kg") or r.get("Weight"))
+
+
+def main(path, rate, settings_path=None):
+    settings = load_settings(settings_path)
+    settings["rate_jp"] = rate
     with open(path, newline="", encoding="utf-8-sig") as f:
         rows = list(csv.DictReader(f))
 
@@ -49,19 +55,20 @@ def main(path, rate):
         if not name:
             continue
         if not code:
-            report.append(["", name, "", num(r.get("Price")) or "", "", "", "NO_CODE"])
+            report.append(["", name, "", "", "", num(r.get("Price")) or "", "", "", "", "NO_CODE"])
             continue
 
         yen = num(r.get("Cost - Yen"))
-        cost = round(yen * rate, 2) if yen else None
-        if cost is None:
-            report.append([code, name, "", num(r.get("Price")) or "", "", "", "NO_COST"])
+        old = num(r.get("Price"))
+        if not yen:
+            report.append([code, name, "", "", "", old or "", "", "", "", "NO_COST"])
             continue
 
-        price = price_ending_90(cost)
-        markup = price / cost - 1
-        flag = "OK" if markup <= MAX_MARKUP + 1e-9 else "OVER"
-        report.append([code, name, cost, num(r.get("Price")) or "", price, f"{markup:.1%}", flag])
+        w = weight_of(r)
+        q = quote(yen, w, "jp", "catalog", settings)
+        price = q["price"]
+        flag = "UNDER" if old and old < price else "OK"
+        report.append([code, name, int(yen), w, q["total_cost"], old or "", price, q["profit"], f"{q['markup']:.1%}", flag])
         img = (r.get("Column 1") or "").strip()
         if not re.match(r"https?://\S+\.(jpg|jpeg|png|webp)$", img, re.I):
             img = ""
@@ -82,15 +89,15 @@ def main(path, rate):
 
     with open("price-report.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["id", "name", "cost_baht", "old_price", "new_price", "markup", "flag"])
+        w.writerow(["id", "name", "yen", "weight_kg", "total_cost", "old_price", "new_price", "profit", "markup", "flag"])
         w.writerows(report)
 
-    over = sum(1 for x in report if x[-1] == "OVER")
+    under = sum(1 for x in report if x[-1] == "UNDER")
     nocost = sum(1 for x in report if x[-1] == "NO_COST")
-    print(f"products: {len(products)}  over {MAX_MARKUP:.0%}: {over}  no cost (skipped): {nocost}")
+    print(f"products: {len(products)}  old price below new formula: {under}  no cost (skipped): {nocost}")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
-    main(sys.argv[1], float(sys.argv[2]))
+    main(sys.argv[1], float(sys.argv[2]), sys.argv[3] if len(sys.argv) == 4 else None)

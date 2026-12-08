@@ -7,6 +7,8 @@ const STORAGE_KEY = 'haulio-cart'
 interface CartContextValue {
   items: CartItem[]
   addItem: (product: Product, variant?: string) => void
+  /** ใส่ของฝากหาที่ยืนยันราคาแล้ว — มีได้บรรทัดเดียวต่อคำขอ */
+  addRequestItem: (item: CartItem & { requestId: string }) => void
   removeItem: (productId: string, variant?: string) => void
   setQty: (productId: string, qty: number, variant?: string) => void
   clear: () => void
@@ -60,6 +62,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     })
   }
 
+  function addRequestItem(item: CartItem & { requestId: string }) {
+    setItems((prev) => [...prev.filter((i) => i.requestId !== item.requestId), item])
+  }
+
   function removeItem(productId: string, variant?: string) {
     setItems((prev) => prev.filter((i) => !sameLine(i, productId, variant)))
   }
@@ -80,7 +86,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const count = useMemo(() => items.reduce((sum, i) => sum + i.qty, 0), [items])
 
   return (
-    <CartContext.Provider value={{ items, addItem, removeItem, setQty, clear, total, count }}>
+    <CartContext.Provider value={{ items, addItem, addRequestItem, removeItem, setQty, clear, total, count }}>
       {children}
     </CartContext.Provider>
   )

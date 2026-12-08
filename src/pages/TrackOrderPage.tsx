@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import StatusBadge from '../components/StatusBadge'
 import { fetchOrder } from '../lib/api'
+import { isRequestId } from '../lib/requests'
 import { baht } from '../lib/format'
 import type { Order, OrderStatus } from '../types'
 import { Button, Card, cx, ProductImage, SearchBar, TopAppBar } from '../ui'
@@ -17,9 +18,15 @@ export default function TrackOrderPage() {
   const [searchParams] = useSearchParams()
   const [orderId, setOrderId] = useState(searchParams.get('order') ?? '')
   const [order, setOrder] = useState<Order | null | undefined>(undefined)
+  const navigate = useNavigate()
 
   async function lookup(id: string) {
     if (!id.trim()) return
+    // รหัสฝากหา (REQ-xxxx) มีหน้าสถานะของตัวเอง
+    if (isRequestId(id)) {
+      navigate(`/request/${id.trim().toUpperCase()}`)
+      return
+    }
     setOrder(undefined)
     setOrder(await fetchOrder(id.trim()))
   }
@@ -41,7 +48,7 @@ export default function TrackOrderPage() {
       <div className="flex flex-1 flex-col gap-4 px-4 pb-6 pt-2">
         <form onSubmit={handleSubmit} className="flex gap-2">
           <div className="min-w-0 flex-1">
-            <SearchBar value={orderId} onChange={(e) => setOrderId(e.target.value)} placeholder="เช่น HL1A2B3C4D" aria-label="รหัสออเดอร์" />
+            <SearchBar value={orderId} onChange={(e) => setOrderId(e.target.value)} placeholder="เช่น HL1A2B3C4D หรือ REQ-AB12" aria-label="รหัสออเดอร์" />
           </div>
           <Button type="submit" className="px-5">
             ตรวจสอบ

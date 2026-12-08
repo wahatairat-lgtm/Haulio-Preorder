@@ -7,3 +7,16 @@ kr_openRange,ใส่ช่วงเปิดรับ (เกาหลี)
 kr_shipDate,ใส่วันจัดส่ง (เกาหลี)
 jp_openRange,ใส่ช่วงเปิดรับ (ญี่ปุ่น)
 jp_shipDate,ใส่วันจัดส่ง (ญี่ปุ่น)
+fxBuffer,0.05
+rate_kr,0.0247
+rate_jp,0.2137
+shipPerKg_kr,400
+shipPerKg_jp,450
+packFee,15
+markupCatalog,0.30
+markupRequest,0.35
+minProfitCatalog,80
+minProfitRequest,120
+quoteValidHours,48
+lineOaUrl,
+siteUrl,
