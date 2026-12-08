@@ -4,6 +4,7 @@ import logo from '../assets/logo.jpg'
 import WindowLabel from '../components/WindowLabel'
 import { cachedProducts, cachedSettings, fetchProducts, fetchSettings } from '../lib/api'
 import { baht } from '../lib/format'
+import { POLICY } from '../lib/policy'
 import { productImage } from '../lib/image'
 import type { Product, Schedule } from '../types'
 import { Button, Icon, ProductImage, Reveal, type IconName } from '../ui'
@@ -24,8 +25,28 @@ const FAQ = [
     a: 'โอนเข้าบัญชีธนาคารหรือสแกน QR พร้อมเพย์ ระบบใส่ยอดให้ในหน้าชำระเงิน แล้วแนบรูปสลิปก่อนกดยืนยันสั่งซื้อ',
   },
   {
-    q: 'คืนเงินได้ไหม',
-    a: 'ร้านไม่คืนเงินทุกกรณี โปรดตรวจสอบสินค้า ตัวเลือก และจำนวนในตะกร้าให้ถูกต้องก่อนกดยืนยันสั่งซื้อ',
+    q: 'ยกเลิกหรือคืนเงินได้ไหม',
+    a: `${POLICY.refund} · ${POLICY.noChanges} โปรดตรวจสินค้า ตัวเลือก และจำนวนในตะกร้าก่อนกดยืนยันสั่งซื้อ`,
+  },
+  {
+    q: 'ต้องส่งสลิปเมื่อไหร่',
+    a: POLICY.slip,
+  },
+  {
+    q: 'ถ้าเรทเงินขึ้นหลังจ่ายแล้ว',
+    a: POLICY.fx,
+  },
+  {
+    q: 'ถ้าของมาช้า เสียหาย หรือส่งผิด',
+    a: `${POLICY.late} · ${POLICY.damage}`,
+  },
+  {
+    q: 'ฝากหาสินค้าที่ไม่มีในร้านได้ไหม',
+    a: `ได้ ส่งรูปที่หน้า “ฝากหา” ร้าน${POLICY.requestQuoteSla.replace('แจ้งราคาฝากหา', 'แจ้งราคา')} · ${POLICY.requestExpired} · ${POLICY.noWholesale}`,
+  },
+  {
+    q: 'ติดต่อร้านได้เวลาไหน',
+    a: POLICY.hours,
   },
   {
     q: 'เช็คสถานะออเดอร์ได้ที่ไหน',

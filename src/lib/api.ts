@@ -1,10 +1,14 @@
-import type { BankInfo, CartItem, Category, CustomerRequest, Order, Product, Schedule } from '../types'
+import { getAttribution } from './attribution'
+import { ApiError, call, type CallOptions } from './http'
+import type { BankInfo, CartItem, Category, CustomerRequest, Order, Product, RequestStatus, Schedule } from '../types'
+
+export { ApiError, errorMessage, newClientRef } from './http'
 
 const API_URL = import.meta.env.VITE_SHEET_API_URL as string | undefined
 
 function requireApiUrl(): string {
   if (!API_URL) {
-    throw new Error('ยังเชื่อมต่อร้านไม่ได้ ลองรีเฟรชหน้าอีกครั้ง')
+    throw new ApiError('config')
   }
   return API_URL
 }
@@ -38,44 +42,44 @@ function writeCache(key: string, value: unknown) {
   }
 }
 
-/** GET พร้อม timeout และลองซ้ำ 1 ครั้ง (cold start / เครือข่ายสะดุด) */
-async function getJson<T>(url: string, errorMessage: string): Promise<T> {
-  let lastError: unknown
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), 30000)
-    try {
-      const res = await fetch(url, { signal: ctrl.signal })
-      if (!res.ok) throw new Error(errorMessage)
-      return (await res.json()) as T
-    } catch (e) {
-      lastError = e
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error(errorMessage)
+const GET_OPTS: CallOptions = { timeoutMs: 25_000, retries: 2 }
+// อัปโหลดรูป 5 รูป + Drive ช้าได้ถึงหลายสิบวินาที
+const POST_OPTS: CallOptions = { timeoutMs: 90_000, retries: 0 }
+
+function getJson<T>(query: string): Promise<T> {
+  return call<T>(`${requireApiUrl()}?${query}`, undefined, GET_OPTS)
+}
+
+function postJson<T>(body: Record<string, unknown>): Promise<T> {
+  return call<T>(
+    requireApiUrl(),
+    { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) },
+    POST_OPTS,
+  )
 }
 
 export const cachedProducts = () => readCache<Product[]>('products')
 export const cachedSettings = () => readCache<Settings>('settings')
 
 export async function fetchProducts(): Promise<Product[]> {
-  const data = await getJson<Product[]>(`${requireApiUrl()}?type=products`, 'โหลดสินค้าไม่สำเร็จ')
+  const data = await getJson<Product[]>('type=products')
+  if (!Array.isArray(data)) throw new ApiError('server')
   writeCache('products', data)
   return data
 }
 
 export async function fetchSettings(): Promise<Settings> {
-  const data = await getJson<Settings>(`${requireApiUrl()}?type=settings`, 'โหลดการตั้งค่าไม่สำเร็จ')
+  const data = await getJson<Settings>('type=settings')
+  if (!data || typeof data !== 'object' || !data.bank) throw new ApiError('server')
   writeCache('settings', data)
   return data
 }
 
+/** null = ไม่พบออเดอร์ / throw ApiError = เช็คไม่ได้ (ให้ลองใหม่) */
 export async function fetchOrder(orderId: string): Promise<Order | null> {
-  const res = await fetch(`${requireApiUrl()}?type=order&id=${encodeURIComponent(orderId)}`)
-  if (!res.ok) throw new Error('ตรวจสอบออเดอร์ไม่สำเร็จ ลองอีกครั้ง')
-  const data = await res.json()
+  const id = orderId.trim().toUpperCase()
+  if (!id) return null
+  const data = await getJson<{ order?: Order | null }>(`type=order&id=${encodeURIComponent(id)}`)
   return data.order ?? null
 }
 
@@ -89,24 +93,26 @@ export interface NewOrderPayload {
   note: string
   slipBase64: string
   slipFileName: string
+  clientRef: string
 }
 
-export async function submitOrder(payload: NewOrderPayload): Promise<string> {
-  const res = await fetch(requireApiUrl(), {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain' },
-    body: JSON.stringify({ action: 'createOrder', ...payload }),
-  })
-  if (!res.ok) throw new Error('ส่งออเดอร์ไม่สำเร็จ')
-  const data = await res.json()
-  return data.orderId as string
+export interface OrderResult {
+  orderId: string
+  /** false = ออเดอร์บันทึกแล้วแต่เก็บรูปสลิปไม่สำเร็จ → ให้ลูกค้าส่งสลิปทาง LINE */
+  slipSaved: boolean
 }
 
+export async function submitOrder(payload: NewOrderPayload): Promise<OrderResult> {
+  const data = await postJson<{ orderId?: string; slipSaved?: boolean }>({ action: 'createOrder', ...payload, ...getAttribution() })
+  if (!data.orderId) throw new ApiError('server')
+  return { orderId: data.orderId, slipSaved: data.slipSaved !== false }
+}
+
+/** null = ไม่พบคำขอ / throw ApiError = โหลดไม่ได้ */
 export async function fetchRequest(requestId: string): Promise<CustomerRequest | null> {
-  const data = await getJson<{ request: CustomerRequest | null }>(
-    `${requireApiUrl()}?type=request&id=${encodeURIComponent(requestId)}`,
-    'โหลดคำขอไม่สำเร็จ ลองอีกครั้ง',
-  )
+  const id = requestId.trim().toUpperCase()
+  const data = await getJson<{ request?: CustomerRequest | null }>(`type=request&id=${encodeURIComponent(id)}`)
+  if (!data || !('request' in data)) throw new ApiError('outdated')
   return data.request ?? null
 }
 
@@ -120,30 +126,25 @@ export interface NewRequestPayload {
   options: string
   lineName: string
   phone: string
+  clientRef: string
 }
 
 export async function submitRequest(payload: NewRequestPayload): Promise<string> {
-  const res = await fetch(requireApiUrl(), {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain' },
-    body: JSON.stringify({ action: 'createRequest', ...payload }),
-  })
-  if (!res.ok) throw new Error('ส่งคำขอไม่สำเร็จ')
-  const data = (await res.json()) as { requestId?: string; error?: string }
-  if (!data.requestId) throw new Error(data.error || 'ส่งคำขอไม่สำเร็จ')
+  const data = await postJson<{ requestId?: string }>({ action: 'createRequest', ...payload, ...getAttribution() })
+  if (!data.requestId) throw new ApiError('server')
   return data.requestId
 }
 
-/** ลูกค้ากดยืนยันราคา → สถานะ accepted (false = ราคาหมดอายุ/ยังไม่แจ้งราคา) */
-export async function acceptRequest(requestId: string): Promise<boolean> {
-  const res = await fetch(requireApiUrl(), {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain' },
-    body: JSON.stringify({ action: 'acceptRequest', requestId }),
-  })
-  if (!res.ok) throw new Error('ยืนยันไม่สำเร็จ ลองอีกครั้ง')
-  const data = (await res.json()) as { ok?: boolean }
-  return Boolean(data.ok)
+export interface AcceptResult {
+  ok: boolean
+  /** สถานะจริงตอนนี้ (มีเมื่อ ok = false) — expired / ordered / unavailable / new */
+  status?: RequestStatus
+}
+
+/** ลูกค้ากดยืนยันราคา → accepted (ok=false พร้อม status จริง ถ้ายืนยันไม่ได้) */
+export async function acceptRequest(requestId: string): Promise<AcceptResult> {
+  const data = await postJson<{ ok?: boolean; status?: RequestStatus }>({ action: 'acceptRequest', requestId })
+  return { ok: Boolean(data.ok), status: data.status }
 }
 
 /** ย่อรูปสลิปก่อนอัปโหลด — รูปจากมือถือหลาย MB ทำให้ส่งออเดอร์ช้า สลิปอ่านออกได้ที่ 1400px */

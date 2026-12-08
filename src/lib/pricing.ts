@@ -50,11 +50,18 @@ export function settingNumber(value: unknown, fallback: number): number {
   return s.endsWith('%') ? n / 100 : n
 }
 
+/** key ที่ต้องมากกว่า 0 (ค่าอื่นเป็น 0 ได้ เช่น packFee) — ตรงกับ PRICING_POSITIVE ใน Code.gs */
+const POSITIVE_KEYS = new Set(['rate_kr', 'rate_jp', 'shipPerKg_kr', 'shipPerKg_jp', 'quoteValidHours'])
+
 /** แปลง key/value จากแท็บ Settings (ชื่อ key ตามสเปกข้อ 5) เป็น PricingSettings */
 export function pricingFromSettings(raw: Record<string, unknown> | null | undefined): PricingSettings {
   const r = raw ?? {}
   const d = DEFAULT_PRICING
-  const n = (key: string, fallback: number) => settingNumber(r[key], fallback)
+  // ค่าที่ทำให้ราคาเพี้ยน (เรท/ค่าส่ง/อายุราคา ≤ 0, ค่าติดลบ) ถือว่ากรอกผิด → ใช้ค่าเริ่มต้น
+  const n = (key: string, fallback: number) => {
+    const v = settingNumber(r[key], fallback)
+    return v < 0 || (v === 0 && POSITIVE_KEYS.has(key)) ? fallback : v
+  }
   return {
     fxBuffer: n('fxBuffer', d.fxBuffer),
     rate: { kr: n('rate_kr', d.rate.kr), jp: n('rate_jp', d.rate.jp) },

@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import StatusBadge from '../components/StatusBadge'
-import { fetchOrder } from '../lib/api'
+import { errorMessage, fetchOrder } from '../lib/api'
 import { isRequestId } from '../lib/requests'
 import { baht } from '../lib/format'
 import type { Order, OrderStatus } from '../types'
@@ -18,22 +18,53 @@ export default function TrackOrderPage() {
   const [searchParams] = useSearchParams()
   const [orderId, setOrderId] = useState(searchParams.get('order') ?? '')
   const [order, setOrder] = useState<Order | null | undefined>(undefined)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
+  const seq = useRef(0)
   const navigate = useNavigate()
 
-  async function lookup(id: string) {
-    if (!id.trim()) return
+  async function lookup(raw: string) {
+    const id = raw.trim().toUpperCase()
+    if (!id) return
     // รหัสฝากหา (REQ-xxxx) มีหน้าสถานะของตัวเอง
     if (isRequestId(id)) {
-      navigate(`/request/${id.trim().toUpperCase()}`)
+      navigate(`/request/${id}`)
       return
     }
+    const mine = ++seq.current // กดค้นหลายครั้ง แสดงผลของครั้งล่าสุดเท่านั้น
     setOrder(undefined)
-    setOrder(await fetchOrder(id.trim()))
+    setError('')
+    // รหัสออเดอร์ = HL + 8 ตัว — ผิดรูปแบบตอบ "ไม่พบ" เลยไม่ต้องรอเซิร์ฟเวอร์
+    if (!/^HL[A-Z0-9]{4,}$/.test(id)) {
+      setOrder(null)
+      return
+    }
+    setLoading(true)
+    try {
+      const o = await fetchOrder(id)
+      if (mine === seq.current) setOrder(o)
+    } catch (e) {
+      if (mine === seq.current) setError(errorMessage(e, 'ตรวจสอบออเดอร์ไม่สำเร็จ ลองอีกครั้ง'))
+    } finally {
+      if (mine === seq.current) setLoading(false)
+    }
   }
 
   useEffect(() => {
     if (orderId) lookup(orderId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ค้นครั้งเดียวตอนเปิดจากลิงก์ ?order=
   }, [])
+
+  async function copyTracking(no: string) {
+    try {
+      await navigator.clipboard.writeText(no)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // clipboard ใช้ไม่ได้ — ลูกค้าจดเองได้
+    }
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -50,10 +81,17 @@ export default function TrackOrderPage() {
           <div className="min-w-0 flex-1">
             <SearchBar value={orderId} onChange={(e) => setOrderId(e.target.value)} placeholder="เช่น HL1A2B3C4D หรือ REQ-AB12" aria-label="รหัสออเดอร์" />
           </div>
-          <Button type="submit" className="px-5">
+          <Button type="submit" className="px-5" disabled={loading}>
             ตรวจสอบ
           </Button>
         </form>
+
+        {loading && <p className="text-sm text-on-surface-variant">กำลังตรวจสอบ...</p>}
+        {error && (
+          <p role="alert" className="text-sm text-error">
+            {error}
+          </p>
+        )}
 
         {order === null && <p className="text-sm text-on-surface-variant">ไม่พบออเดอร์นี้ ลองตรวจรหัสอีกครั้ง (รหัสขึ้นต้นด้วย HL)</p>}
 
@@ -86,6 +124,17 @@ export default function TrackOrderPage() {
                     </li>
                   ))}
                 </ol>
+              )}
+              {order.trackingNo && (
+                <div className="flex items-center justify-between gap-2 border-t border-outline-variant pt-3">
+                  <div className="min-w-0">
+                    <p className="text-xs text-on-surface-variant">เลขพัสดุ</p>
+                    <p className="truncate font-mono text-base font-semibold tracking-wider text-on-surface">{order.trackingNo}</p>
+                  </div>
+                  <Button variant="text" className="h-8 flex-none px-3" onClick={() => copyTracking(order.trackingNo!)}>
+                    {copied ? 'คัดลอกแล้ว' : 'คัดลอก'}
+                  </Button>
+                </div>
               )}
             </Card>
 

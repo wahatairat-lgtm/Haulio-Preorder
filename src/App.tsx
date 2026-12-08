@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
+import { captureAttribution } from './lib/attribution'
 import { useCart } from './context/CartContext'
 import CalcPage from './pages/CalcPage'
 import CartPage from './pages/CartPage'
@@ -14,7 +16,9 @@ import { NavigationBar } from './ui'
 
 export default function App() {
   const { count } = useCart()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  // เก็บ ?ref= / utm_* ทุกครั้งที่ route เปลี่ยน (measurement.md ข้อ 5)
+  useEffect(() => captureAttribution(), [pathname, search])
   return (
     <>
       <Routes>

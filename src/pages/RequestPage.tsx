@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { submitRequest } from '../lib/api'
+import { ApiError, cachedSettings, errorMessage, newClientRef, submitRequest } from '../lib/api'
 import { blobToBase64, compressPhoto } from '../lib/compress'
+import { linkError, nameError, normalizePhone, phoneError } from '../lib/validate'
 import { myRequestIds, rememberRequestId } from '../lib/requests'
 import type { Category } from '../types'
 import { Button, Card, Icon, IconButton, QuantityStepper, SegmentedButton, TextArea, TextField, TopAppBar } from '../ui'
@@ -29,6 +30,11 @@ export default function RequestPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [recent] = useState(myRequestIds)
+  const [showLine, setShowLine] = useState(false)
+  const lineOaUrl = cachedSettings()?.lineOaUrl ?? ''
+  // กันกดส่งซ้ำเร็วๆ + รหัสอ้างอิงเดิมเมื่อกดส่งซ้ำหลังเน็ตหลุด (เซิร์ฟเวอร์ไม่สร้างคำขอซ้ำ)
+  const submittingRef = useRef(false)
+  const clientRef = useRef(newClientRef())
   const photosRef = useRef(photos)
   useEffect(() => {
     photosRef.current = photos
@@ -42,19 +48,25 @@ export default function RequestPage() {
     setError('')
     const room = MAX_PHOTOS - photos.length
     const picked = Array.from(files).slice(0, room)
-    if (files.length > room) setError(`แนบได้สูงสุด ${MAX_PHOTOS} รูป`)
+    const problems: string[] = []
+    if (files.length > room) problems.push(`แนบได้สูงสุด ${MAX_PHOTOS} รูป (ใช้ ${room} รูปแรก)`)
     setPreparing(true)
     const added: Photo[] = []
     for (const file of picked) {
       try {
         const blob = await compressPhoto(file)
-        added.push({ id: crypto.randomUUID(), blob, url: URL.createObjectURL(blob) })
+        added.push({ id: newClientRef(), blob, url: URL.createObjectURL(blob) })
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'แนบรูปไม่สำเร็จ')
+        problems.push(e instanceof Error ? e.message : `แนบรูป ${file.name} ไม่สำเร็จ`)
       }
     }
-    setPhotos((prev) => [...prev, ...added].slice(0, MAX_PHOTOS))
+    setPhotos((prev) => {
+      const next = [...prev, ...added]
+      next.slice(MAX_PHOTOS).forEach((p) => URL.revokeObjectURL(p.url))
+      return next.slice(0, MAX_PHOTOS)
+    })
     setPreparing(false)
+    if (problems.length) setError(problems.join(' · '))
   }
 
   function removePhoto(id: string) {
@@ -67,23 +79,24 @@ export default function RequestPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (submittingRef.current) return
     setError('')
+    setShowLine(false)
     if (photos.length === 0) {
       setError('แนบรูปสินค้าอย่างน้อย 1 รูป')
       return
     }
-    if (![title, lineName, phone].every((v) => v.trim())) {
-      setError('กรอกข้อมูลช่องที่มี * ให้ครบก่อนส่ง')
+    const fieldError =
+      (title.trim() ? null : 'กรอกชื่อสินค้า / แบรนด์') ||
+      (title.trim().length > 200 ? 'ชื่อสินค้ายาวเกินไป (ไม่เกิน 200 ตัวอักษร)' : null) ||
+      linkError(link) ||
+      nameError(lineName, 'ชื่อ LINE') ||
+      phoneError(phone)
+    if (fieldError) {
+      setError(fieldError)
       return
     }
-    if (phone.replace(/\D/g, '').length < 9) {
-      setError('เบอร์โทรศัพท์ต้องมีอย่างน้อย 9 หลัก')
-      return
-    }
-    if (link.trim() && !/^https?:\/\//i.test(link.trim())) {
-      setError('ลิงก์สินค้าต้องขึ้นต้นด้วย http:// หรือ https://')
-      return
-    }
+    submittingRef.current = true
     setSubmitting(true)
     try {
       const encoded = await Promise.all(photos.map(async (p) => ({ base64: await blobToBase64(p.blob) })))
@@ -96,13 +109,21 @@ export default function RequestPage() {
         qty,
         options: options.trim(),
         lineName: lineName.trim(),
-        phone: phone.trim(),
+        phone: normalizePhone(phone) ?? phone.trim(),
+        clientRef: clientRef.current,
       })
       rememberRequestId(id)
       navigate(`/request/${id}?new=1`, { replace: true })
-    } catch {
-      setError('ส่งคำขอไม่สำเร็จ ข้อมูลที่กรอกยังอยู่ ลองกดส่งอีกครั้ง')
+    } catch (e) {
+      const unsure = e instanceof ApiError && (e.kind === 'timeout' || e.kind === 'network')
+      setShowLine(e instanceof ApiError && (e.kind === 'outdated' || e.kind === 'server'))
+      setError(
+        unsure
+          ? `${e.message} — ข้อมูลที่กรอกยังอยู่ กดส่งอีกครั้งได้ ระบบจะไม่สร้างคำขอซ้ำ`
+          : errorMessage(e, 'ส่งคำขอไม่สำเร็จ ข้อมูลที่กรอกยังอยู่ ลองกดส่งอีกครั้ง'),
+      )
     } finally {
+      submittingRef.current = false
       setSubmitting(false)
     }
   }
@@ -113,7 +134,7 @@ export default function RequestPage() {
       <form className="flex flex-1 flex-col gap-4 px-4 pb-6 pt-2" onSubmit={handleSubmit}>
         <Card variant="tonal" className="p-4 text-sm leading-relaxed">
           <p className="font-semibold">ไม่เจอของที่อยากได้ในร้าน?</p>
-          <p className="mt-1 opacity-90">ส่งรูปสินค้าจากเกาหลี/ญี่ปุ่นมาได้เลย ร้านจะหาของและแจ้งราคา (รวมค่าส่งถึงไทยแล้ว) ให้กดยืนยันก่อนสั่ง</p>
+          <p className="mt-1 opacity-90">ส่งรูปสินค้าจากเกาหลี/ญี่ปุ่นมาได้เลย ร้านจะหาของและแจ้งราคา (รวมค่าส่งถึงไทยแล้ว) ภายใน 24 ชม. ให้กดยืนยันก่อนสั่ง · ไม่รับสั่งจำนวนมาก/ขายส่ง</p>
         </Card>
 
         {recent.length > 0 && (
@@ -213,6 +234,13 @@ export default function RequestPage() {
           <p role="alert" className="text-sm text-error">
             {error}
           </p>
+        )}
+        {showLine && lineOaUrl && (
+          <a href={lineOaUrl} target="_blank" rel="noreferrer" className="block">
+            <Button full variant="outlined" icon="chat">
+              ส่งรูปทาง LINE OA แทน
+            </Button>
+          </a>
         )}
 
         <Button type="submit" full disabled={submitting || preparing} className="mt-auto">
