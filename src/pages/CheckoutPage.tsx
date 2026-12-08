@@ -6,6 +6,7 @@ import { ApiError, errorMessage, newClientRef, submitOrder } from '../lib/api'
 import { cartCategories } from '../lib/cartCheck'
 import { blobToBase64, compressPhoto } from '../lib/compress'
 import { baht } from '../lib/format'
+import { CHECKOUT_ACK, POLICY } from '../lib/policy'
 import { promptPayPayload } from '../lib/promptpay'
 import { addressError, lineIdError, nameError, normalizePhone, phoneError } from '../lib/validate'
 import type { BankInfo } from '../types'
@@ -216,6 +217,7 @@ export default function CheckoutPage() {
         <TextArea required label="ที่อยู่จัดส่ง" value={address} onChange={(e) => setAddress(e.target.value)} />
         <TextField label="หมายเหตุ (ไม่บังคับ)" value={note} onChange={(e) => setNote(e.target.value)} />
 
+        <p className="-mb-2 px-1 text-xs text-on-surface-variant">{POLICY.slip}</p>
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-outline p-5 text-sm text-on-surface-variant active:bg-on-surface/5">
           {preview ? (
             <img src={preview} alt="สลิปโอนเงิน" className="max-h-56 rounded-md object-contain" />
@@ -248,7 +250,7 @@ export default function CheckoutPage() {
             className="mt-0.5 size-5 flex-none accent-primary"
           />
           <span>
-            รับทราบว่าร้านไม่คืนเงินทุกกรณี และตรวจสินค้า ตัวเลือก และจำนวนในตะกร้าถูกต้องแล้ว <span className="text-error">*</span>
+            {CHECKOUT_ACK} <span className="text-error">*</span>
           </span>
         </label>
 

@@ -134,7 +134,7 @@ export default function RequestPage() {
       <form className="flex flex-1 flex-col gap-4 px-4 pb-6 pt-2" onSubmit={handleSubmit}>
         <Card variant="tonal" className="p-4 text-sm leading-relaxed">
           <p className="font-semibold">ไม่เจอของที่อยากได้ในร้าน?</p>
-          <p className="mt-1 opacity-90">ส่งรูปสินค้าจากเกาหลี/ญี่ปุ่นมาได้เลย ร้านจะหาของและแจ้งราคา (รวมค่าส่งถึงไทยแล้ว) ให้กดยืนยันก่อนสั่ง</p>
+          <p className="mt-1 opacity-90">ส่งรูปสินค้าจากเกาหลี/ญี่ปุ่นมาได้เลย ร้านจะหาของและแจ้งราคา (รวมค่าส่งถึงไทยแล้ว) ภายใน 24 ชม. ให้กดยืนยันก่อนสั่ง · ไม่รับสั่งจำนวนมาก/ขายส่ง</p>
         </Card>
 
         {recent.length > 0 && (

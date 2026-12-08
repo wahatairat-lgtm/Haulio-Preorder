@@ -26,7 +26,7 @@ export const REQUEST_STATUS: Record<RequestStatus, { text: string; cls: string; 
   new: {
     text: 'รอแจ้งราคา',
     cls: 'bg-tertiary-container text-on-tertiary-container',
-    detail: 'ร้านกำลังหาสินค้าและคิดราคา จะแจ้งราคาทาง LINE OA และที่หน้านี้',
+    detail: 'ร้านกำลังหาสินค้าและคิดราคา จะแจ้งราคาทาง LINE OA และที่หน้านี้ภายใน 24 ชม. (เวลาทำการ 10:00–21:00 น.)',
   },
   quoted: {
     text: 'แจ้งราคาแล้ว',
@@ -51,7 +51,7 @@ export const REQUEST_STATUS: Record<RequestStatus, { text: string; cls: string; 
   expired: {
     text: 'ราคาหมดอายุ',
     cls: 'bg-surface-container-highest text-on-surface-variant',
-    detail: 'ราคานี้หมดเวลาแล้ว ทัก LINE OA ให้ร้านเช็คราคาใหม่ได้',
+    detail: 'ราคานี้หมดเวลาแล้ว ทัก LINE OA ร้านคิดราคาใหม่ให้เสมอ',
   },
 }
 

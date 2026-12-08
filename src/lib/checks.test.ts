@@ -232,3 +232,17 @@ test('compressPhoto rejects non-image, empty and undecodable HEIC files with Tha
     g.createImageBitmap = prev
   }
 })
+
+// ───────────── policy text (marketing/PLAN.md "นโยบายร้าน") ─────────────
+
+test('policy text matches the shop policy table', async () => {
+  const { POLICY, CHECKOUT_ACK } = await import('./policy.ts')
+  const all = Object.values(POLICY).join(' ') + CHECKOUT_ACK
+  assert.doesNotMatch(all, /ไม่คืนเงินทุกกรณี|แต้ม|VIP|ชวนเพื่อน/)
+  assert.match(POLICY.refund, /คืนเงินเฉพาะรายการนั้น/)
+  assert.match(POLICY.slip, /24 ชม/)
+  assert.match(POLICY.fx, /10%/)
+  assert.match(POLICY.late, /14 วัน/)
+  assert.match(POLICY.damage, /3 วัน/)
+  assert.match(POLICY.hours, /10:00–21:00/)
+})
