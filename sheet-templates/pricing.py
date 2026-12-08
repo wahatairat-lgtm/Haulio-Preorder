@@ -29,6 +29,8 @@ DEFAULTS = {
     "quoteValidHours": 48,
 }
 
+POSITIVE_KEYS = {"rate_kr", "rate_jp", "shipPerKg_kr", "shipPerKg_jp", "quoteValidHours"}
+
 
 def setting_number(value, fallback):
     """0.05 / "0.05" / "5%" / "฿1,200" -> ตัวเลข; อ่านไม่ได้ใช้ fallback"""
@@ -52,7 +54,11 @@ def load_settings(path=None):
             for row in csv.DictReader(f):
                 k = (row.get("key") or "").strip()
                 if k in s:
-                    s[k] = setting_number(row.get("value"), s[k])
+                    v = setting_number(row.get("value"), s[k])
+                    # เรท/ค่าส่ง/อายุราคา ≤ 0 หรือค่าติดลบ = กรอกผิด ใช้ค่าเริ่มต้น (ตรงกับ pricing.ts)
+                    if v < 0 or (v == 0 and k in POSITIVE_KEYS):
+                        continue
+                    s[k] = v
     return s
 
 
