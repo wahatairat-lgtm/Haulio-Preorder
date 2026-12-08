@@ -1,0 +1,13 @@
+id,name,origin,yen,weightKg,landed_cost,th_price,th_source,price,profit,margin,flag,official_url,date,stock
+MT01,Ippodo Matcha Sayaka-no-Mukashi 20g,Kyoto (Ippodo blend; label says 国産),3024,0.1,747.73,,,990,242.27,24%,NO_MARKET;ORIGIN_SHOP_LEVEL,https://www.ippodo-tea.co.jp/collections/matcha/products/matcha5010331,2026-12-08,"in stock, no qty cap"
+MT02,Ippodo Matcha Ikuyo-no-Mukashi 20g,Kyoto (Ippodo blend; label says 国産),1512,0.1,406.36,,,590,183.64,31%,NO_MARKET;ORIGIN_SHOP_LEVEL,https://www.ippodo-tea.co.jp/products/matcha5010531,2026-12-08,"in stock, no qty cap"
+MT03,Nakamura Tokichi Matcha Sho-no-Mukashi 30g,"Uji, Kyoto",3950,0.12,966.79,,,1290,323.21,25%,NO_MARKET,https://tokichi.jp/products/mc6,2026-12-08,"in stock, no qty cap"
+MT04,Nakamura Tokichi Matcha Fuji-no-Shiro 30g,"Uji, Kyoto",2480,0.12,634.91,,,890,255.09,29%,NO_MARKET,https://tokichi.jp/products/mc2,2026-12-08,"in stock, no qty cap"
+MT05,Itohkyuemon Uji Matcha Uji Midori 20g,"Uji tea (Wazuka, Kyoto)",1944,0.1,503.9,,,690,186.1,27%,NO_MARKET,https://www.itohkyuemon.co.jp/c/uji-cha/040501,2026-12-08,in stock (cart)
+MT06,Gion Tsujiri Matcha Kyo-Mukashi 40g,Kyoto (Gion Tsujiri; label says 国産),3456,0.15,870.26,,,1190,319.74,27%,NO_MARKET;ORIGIN_SHOP_LEVEL,https://shop.giontsujiri.co.jp/products/21482,2026-12-08,in stock (cart)
+MT07,Itohkyuemon Uji Hojicha Takara Kaori 60g,"Uji tea (Wazuka, Kyoto)",864,0.1,260.07,,,390,129.93,33%,NO_MARKET,https://www.itohkyuemon.co.jp/c/uji-cha/060101,2026-12-08,in stock (cart)
+MT08,Marushichi Matcha Shinshu-no-Kaze 20g,"Shizuoka (Okabe-Asahina, Fujieda)",2160,0.1,552.66,,,790,237.34,30%,NO_MARKET,https://nanaya-matcha.com/?pid=8098396,2026-12-08,in stock; cap 20/person (not restrictive)
+MT09,Marushichi Matcha Asahina-no-Yuki 20g,Shizuoka (shop: 静岡抹茶; product page no origin line),1620,0.1,430.75,,,590,159.25,27%,NO_MARKET;ORIGIN_SHOP_LEVEL,https://nanaya-matcha.com/?pid=8098438,2026-12-08,in stock (cart)
+MT10,Marushichi Ceremonial Matcha First Class 20g,Shizuoka (shop: 静岡抹茶; product page no origin line),3240,0.1,796.49,,,1090,293.51,27%,NO_MARKET;ORIGIN_SHOP_LEVEL,https://nanaya-matcha.com/?pid=193119382,2026-12-08,in stock (cart)
+MT11,Marushichi Shizuoka Matcha Ichiban-tsumi Kin-in 30g,Shizuoka (Fujieda) - stated 静岡県産,860,0.1,259.16,,,390,130.84,34%,NO_MARKET,https://nanaya-matcha.com/?pid=120249498,2026-12-08,in stock (cart)
+MT12,Nagamine Yamajo Shizuoka Matcha 30g Tin,"Shizuoka (Okabe, Fujieda) - stated",1200,0.12,345.92,,,490,144.08,29%,NO_MARKET,https://nagamine.jp/c/gr4/678112-shizuoka,2026-12-08,in stock (cart)
