@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<style>
+  :root { --maroon:#550017; --paper:#fbf8f2; --kraft:#d8c19a; --ink:#2a1a1d; --muted:#6a5a58; --line:#dcd0bd; --tape:#eadcc4; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--paper); font-family: 'Prompt', sans-serif; color: var(--ink); }
+  .sc { position: absolute; inset: 0; overflow: hidden; will-change: clip-path; }
+  .kraft { background: var(--kraft); } .paper { background: var(--paper); } .maroon { background: var(--maroon); color: var(--paper); }
+  .logo { position: absolute; left: 80px; top: 120px; height: 72px; mix-blend-mode: multiply; }
+  .maroon .logo { mix-blend-mode: normal; background: var(--paper); padding: 8px 14px; border-radius: 12px; }
+  .abs { position: absolute; }
+  .t1 { font-size: 92px; font-weight: 600; }
+  .t2 { font-size: 170px; font-weight: 800; color: var(--maroon); letter-spacing: -.03em; line-height: 1.05; }
+  .pill { border: 8px solid var(--maroon); color: var(--maroon); border-radius: 26px; padding: 4px 46px; font-size: 104px; font-weight: 800; background: var(--paper); }
+  .trail { position: absolute; height: 0; border-top: 10px dashed var(--maroon); opacity: .45; }
+  .plane { font-size: 150px; left: 0; white-space: nowrap; line-height: 1; }
+  /* boarding pass */
+  .pass { position: absolute; left: 90px; width: 900px; background: var(--paper); border-radius: 36px; box-shadow: 0 24px 60px rgba(42,26,29,.22); overflow: hidden; }
+  .pass .hd { background: var(--maroon); color: var(--paper); padding: 30px 44px; display: flex; justify-content: space-between; font-size: 38px; font-weight: 700; letter-spacing: .12em; }
+  .pass .route { display: flex; align-items: center; justify-content: space-between; padding: 50px 44px 20px; }
+  .pass .code { font-size: 150px; font-weight: 800; color: var(--maroon); letter-spacing: -.02em; line-height: 1; }
+  .pass .city { font-size: 36px; color: var(--muted); font-weight: 600; margin-top: 8px; }
+  .pass .mid { font-size: 90px; }
+  .pass .perf { margin: 26px 0; border-top: 6px dotted var(--line); position: relative; }
+  .pass .perf::before, .pass .perf::after { content: ''; position: absolute; top: -32px; width: 60px; height: 60px; border-radius: 50%; background: var(--paper); }
+  .pass .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 34px 30px; padding: 10px 44px 50px; }
+  .pass .k { font-size: 30px; color: var(--muted); font-weight: 600; letter-spacing: .1em; }
+  .pass .v { font-size: 58px; font-weight: 700; margin-top: 4px; }
+  .stamp { position: absolute; border: 10px solid #b3261e; color: #b3261e; border-radius: 22px; padding: 6px 40px; font-size: 92px; font-weight: 800; letter-spacing: .02em; mix-blend-mode: multiply; }
+  .head { font-size: 96px; font-weight: 800; line-height: 1.1; }
+  .step { position: absolute; left: 80px; right: 80px; display: flex; align-items: center; gap: 40px; background: rgba(251,248,242,.1); border: 4px solid rgba(251,248,242,.25); border-radius: 36px; padding: 38px 44px; }
+  .num { flex: none; width: 130px; height: 130px; border-radius: 50%; display: grid; place-items: center; font-size: 74px; font-weight: 800; background: var(--paper); color: var(--maroon); }
+  .st { font-size: 66px; font-weight: 700; line-height: 1.15; }
+  .ss { font-size: 40px; opacity: .75; font-weight: 500; margin-top: 6px; }
+  .row { position: absolute; left: 0; white-space: nowrap; font-size: 132px; font-weight: 800; letter-spacing: -.02em; }
+  .row.o { color: transparent; -webkit-text-stroke: 4px var(--maroon); }
+  .row.f { color: var(--maroon); }
+  .badge { position: absolute; left: 50%; background: var(--maroon); color: var(--paper); border: 10px solid var(--paper); border-radius: 999px; padding: 26px 60px; font-size: 64px; font-weight: 800; white-space: nowrap; box-shadow: 0 18px 50px rgba(42,26,29,.3); }
+  .big2 { font-size: 300px; font-weight: 800; color: var(--maroon); letter-spacing: -.04em; line-height: 1; }
+  .btn { background: var(--maroon); color: var(--paper); font-size: 76px; font-weight: 800; border-radius: 30px; padding: 34px 80px; }
+  .foot { position: absolute; left: 80px; right: 80px; bottom: 330px; display: flex; justify-content: space-between; font-size: 42px; font-weight: 600; border-top: 3px solid rgba(42,26,29,.25); padding-top: 24px; color: var(--muted); }
+</style>
+</head>
+<body>
+<!-- S1 hook -->
+<section class="sc kraft" id="s1">
+  <img class="logo" src="assets/logo.jpg" />
+  <div class="abs t1" id="a1" style="left:80px; top:560px">อยากได้ของ</div>
+  <div class="abs t2" id="a2" style="left:80px; top:680px">จากญี่ปุ่น</div>
+  <div class="abs pill" id="a3" style="left:80px; top:900px">แต่ไม่ได้ไปเอง?</div>
+  <div class="trail" id="a4" style="left:0; top:1330px"></div>
+  <div class="abs plane" id="a5" style="top:1240px">✈️</div>
+</section>
+<!-- S2 boarding pass -->
+<section class="sc paper" id="s2">
+  <img class="logo" src="assets/logo.jpg" />
+  <div class="abs head" id="b0" style="left:80px; top:300px; color:var(--maroon)">ร้านหิ้วให้ ✈️</div>
+  <div class="pass" id="b1" style="top:520px">
+    <div class="hd"><span>HAULIO AIR</span><span>BOARDING PASS</span></div>
+    <div class="route">
+      <div><div class="code">TYO</div><div class="city">ร้านทางการญี่ปุ่น</div></div>
+      <div class="mid">✈️</div>
+      <div style="text-align:right"><div class="code">BKK</div><div class="city">ถึงบ้านคุณ</div></div>
+    </div>
+    <div class="perf"></div>
+    <div class="grid">
+      <div><div class="k">ปิดรับ</div><div class="v">2 ม.ค.</div></div>
+      <div><div class="k">ร้านสั่งของ</div><div class="v">5 ม.ค.</div></div>
+      <div><div class="k">ผู้โดยสาร</div><div class="v">ของที่อยากได้</div></div>
+      <div><div class="k">GATE</div><div class="v">ลิงก์ในไบโอ</div></div>
+    </div>
+  </div>
+  <div class="stamp" id="b2" style="left:560px; top:1360px">ฝากหาได้</div>
+</section>
+<!-- S3 steps -->
+<section class="sc maroon" id="s3">
+  <img class="logo" src="assets/logo.jpg" />
+  <div class="abs head" id="c0" style="left:80px; top:330px">สั่งง่าย 3 ขั้น</div>
+  <div class="step" id="c1" style="top:560px"><div class="num">1</div><div><div class="st">เลือกของในเว็บ</div><div class="ss">ไม่มีในร้าน? ส่งรูปฝากหา</div></div></div>
+  <div class="step" id="c2" style="top:860px"><div class="num">2</div><div><div class="st">โอน + แนบสลิป</div><div class="ss">ภายใน 24 ชม.</div></div></div>
+  <div class="step" id="c3" style="top:1160px"><div class="num">3</div><div><div class="st">รอของถึงบ้าน 📦</div><div class="ss">เช็คสถานะได้ในเว็บ</div></div></div>
+</section>
+<!-- S4 brand marquee -->
+<section class="sc paper" id="s4">
+  <div class="row f" id="d1" style="top:360px">มัทฉะอูจิ ● HUMAN MADE ● Snow Peak ● มัทฉะอูจิ ● HUMAN MADE ● Snow Peak ●</div>
+  <div class="row o" id="d2" style="top:580px">Montbell ● Pokémon Center ● KINTO ● Montbell ● Pokémon Center ● KINTO ●</div>
+  <div class="row f" id="d3" style="top:1040px">Royce ● ReFa ● Blue Bottle ● ชิสึโอกะ ● Royce ● ReFa ● Blue Bottle ● ชิสึโอกะ ●</div>
+  <div class="row o" id="d4" style="top:1260px">ANESSA ● Elixir ● Biore ● Sekkisei ● ANESSA ● Elixir ● Biore ● Sekkisei ●</div>
+  <div class="badge" id="d5" style="top:830px">สั่งจากร้านทางการญี่ปุ่น</div>
+</section>
+<!-- S5 CTA -->
+<section class="sc kraft" id="s5">
+  <img class="logo" src="assets/logo.jpg" />
+  <div class="abs t1" id="e1" style="left:80px; top:520px">รอบญี่ปุ่นปิดรับ</div>
+  <div class="abs big2" id="e2" style="left:70px; top:650px">2 ม.ค.</div>
+  <div class="abs btn" id="e3" style="left:80px; top:1060px">ลิงก์ในไบโอ 👆</div>
+  <div class="foot"><span>Haulio Pre-order</span><span>ร้านสั่งของ 5 ม.ค.</span></div>
+</section>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const eo = (x) => 1 - Math.pow(1 - clamp(x), 3);              // ease-out cubic
+const back = (x) => { x = clamp(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const p = (t, a, d) => (t - a) / d;
+const START = [0, 3.0, 6.4, 9.9, 12.5];
+const TOTAL = 15.0;
+window.TOTAL = TOTAL;
+function show(el, o, x, y, s, r) {
+  el.style.opacity = o; el.style.transform = `translate(${x || 0}px, ${y || 0}px) scale(${s ?? 1}) rotate(${r || 0}deg)`;
+}
+window.render = function (t) {
+  // scene wipes: next scene reveals upward over 0.4s
+  ['s1','s2','s3','s4','s5'].forEach((id, i) => {
+    const el = $(id); el.style.zIndex = i;
+    if (t < START[i]) { el.style.visibility = 'hidden'; return; }
+    el.style.visibility = 'visible';
+    const k = i === 0 ? 1 : eo(p(t, START[i], 0.4));
+    el.style.clipPath = `inset(${(1 - k) * 100}% 0 0 0)`;
+  });
+  // S1
+  show($('a1'), eo(p(t,.1,.4)), 0, 60*(1-eo(p(t,.1,.4))));
+  show($('a2'), eo(p(t,.35,.4)), 0, 80*(1-eo(p(t,.35,.4))));
+  const pa = back(p(t,1.15,.45)); show($('a3'), clamp(p(t,1.15,.15)), 0, 0, .4 + .6*pa, -3*pa);
+  const fx = -200 + 1400 * eo(p(t,1.5,1.4));
+  show($('a5'), clamp(p(t,1.5,.1)), fx, -40*Math.sin(clamp(p(t,1.5,1.4))*Math.PI));
+  const tr = $('a4'); tr.style.width = Math.max(0, fx + 60) + 'px'; tr.style.opacity = t > 1.5 ? .45 : 0;
+  // S2
+  const s2 = START[1];
+  show($('b0'), eo(p(t,s2+.3,.4)), 0, 40*(1-eo(p(t,s2+.3,.4))));
+  const pb = eo(p(t,s2+.35,.6)); show($('b1'), 1, 0, 900*(1-pb), 1, -2.5*(1-pb) - .8);
+  const ps = p(t,s2+1.7,.25); show($('b2'), ps > 0 ? 1 : 0, 0, 0, 2.4 - 1.4*eo(ps), -10);
+  // S3
+  const s3 = START[2];
+  show($('c0'), eo(p(t,s3+.3,.4)), 0, 40*(1-eo(p(t,s3+.3,.4))));
+  [['c1',.6],['c2',1.3],['c3',2.0]].forEach(([id, d]) => { const k = eo(p(t,s3+d,.45)); show($(id), k, 300*(1-k)); });
+  // S4 marquee
+  const s4 = START[3], m = Math.max(0, t - s4);
+  $('d1').style.transform = `translateX(${-200 - 260*m}px)`;
+  $('d2').style.transform = `translateX(${-1400 + 260*m}px)`;
+  $('d3').style.transform = `translateX(${-300 - 240*m}px)`;
+  $('d4').style.transform = `translateX(${-1500 + 240*m}px)`;
+  const pd = back(p(t,s4+.5,.45)); show($('d5'), clamp(p(t,s4+.5,.15)), 0, 0, .3 + .7*pd, -2);
+  $('d5').style.transform = `translateX(-50%) scale(${.3 + .7*pd}) rotate(-2deg)`;
+  // S5
+  const s5 = START[4];
+  show($('e1'), eo(p(t,s5+.3,.4)), 0, 40*(1-eo(p(t,s5+.3,.4))));
+  const pe = back(p(t,s5+.55,.5)); show($('e2'), clamp(p(t,s5+.55,.15)), 0, 0, .5 + .5*pe, 0);
+  const pulse = t > s5+1.3 ? 1 + .05*Math.sin((t - s5 - 1.3) * 7) : eo(p(t,s5+1.0,.35));
+  show($('e3'), clamp(p(t,s5+1.0,.2)), 0, 0, pulse);
+};
+window.render(0);
+</script>
+</body>
+</html>

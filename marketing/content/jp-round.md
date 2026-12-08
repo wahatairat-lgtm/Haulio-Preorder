@@ -22,7 +22,7 @@
 | 🍵 มัทฉะ | MT02 Ippodo Ikuyo ฿590 · MT05 Itohkyuemon Uji Midori ฿690 · MT03 Nakamura Tokichi Sho ฿1,290 · MT09 Marushichi Asahina ฿590 · MT12 Nagamine ฿490 · MT07 โฮจิฉะ ฿390 | "อูจิ vs ชิสึโอกะ ต่างกันยังไง" / ทำมัทฉะลาเต้ที่บ้าน / ร้านแบรนด์ดังตัวจริงจากญี่ปุ่น |
 | 🧢 HUMAN MADE | J05 Carabiner ฿590 · F03 Heart Key Ring ฿990 · J16 Heart Soap ฿590 · J10 Card Case ฿1,690 · J14 Holiday Boot Mug ฿1,890 · J09 Nylon Cap ฿2,690 · J15 Polar Bear Plush ฿4,290 | ของชิ้นเล็กราคาเข้าถึงได้ → ชิ้นใหญ่ · ไอเท็มฤดูหนาว (Holiday mug, หมีขั้วโลก) |
 | 🏕️ เอาท์ดอร์ | Snow Peak J18 Sierra Cup ฿1,290 · J17 Ti Mug 450 ฿2,190 · J23 Takibi sticker ฿690 · Montbell J30 ถุงเท้าเมอริโน ฿790 · J29 หมวกไหมพรม ฿890 · J27 Superior Down ฿6,090 | Snow Peak "FUKUYAMA Limited" มีแค่ญี่ปุ่น · Montbell เตรียมไปญี่ปุ่น/ประเทศหนาว |
-| 📓 เครื่องเขียน & คาแรคเตอร์ | Hobonichi J31 Techo 2027 A6 ฿1,690 · J32 weeks ฿990 · J33 weeks Moomin ฿1,190 · J35 Hello Kitty cover ฿390 · Pokémon J41–J43 ฿990–1,090 | แพลนเนอร์ปี 2027 (ของถึงต้นปีพอดี) · Poke Peace น่ารัก |
+| 🧸 คาแรคเตอร์ | Pokémon Center J41 Idol Mic Charm ฿990 · J42 Towel Holder ฿990 · J43 Patch Card Holder ฿1,090 | Poke Peace มีขายแค่ Pokémon Center ญี่ปุ่น |
 | ☕ แก้ว & ขนม | KINTO J44 Travel Tumbler ฿1,090 · E02 KINTO Day Off ฿1,490 · Royce S01 Nama ฿390 · S07 Matcha Bar ฿590 · ReFa E07 Heart Brush ฿890 | ของใช้ทุกวัน · Royce ตัวคุ้นเคย |
 
 ## ปฏิทิน (โพสต์ 19:00–21:00 · Story ทุกวัน)
@@ -35,7 +35,7 @@
 | พฤ. 10 | **Reel JP1** | "ร้านเพิ่มของญี่ปุ่น 60+ ชิ้น" | 🌐 #/welcome |
 | ศ. 11 | ฟีด carousel **C1** | "มัทฉะอูจิ vs ชิสึโอกะ" 6 สไลด์ | 🌐 |
 | ส. 12 | **Reel JP2** | มัทฉะลาเต้ 3 แบบ / 3 ราคา | 🌐 |
-| อา. 13 | Story โพล | "อยากได้อะไรจากญี่ปุ่นที่สุด: มัทฉะ / HUMAN MADE / แคมป์ / เครื่องเขียน" | 💬 |
+| อา. 13 | Story โพล | "อยากได้อะไรจากญี่ปุ่นที่สุด: มัทฉะ / HUMAN MADE / แคมป์ / Pokémon" | 💬 |
 
 ### สัปดาห์ B (14–20 ธ.ค.) — HUMAN MADE + เอาท์ดอร์
 
@@ -52,7 +52,7 @@
 
 | วัน | ประเภท | ชิ้นงาน | CTA |
 |---|---|---|---|
-| อ. 22 | **Reel JP5** | Hobonichi 2027 — แพลนเนอร์ปีใหม่ ถึงต้นปีพอดี | 🌐 |
+| อ. 22 | **Reel JP5** | Pokémon Center Poke Peace | 🌐 |
 | พ. 23 | Story ×3 | Pokémon Poke Peace 3 ตัว | 🌐 |
 | พฤ. 24 | ฟีด carousel **C3** | "ของขวัญให้ตัวเองต้นปี" แบ่งงบ ≤฿600 / ≤฿1,200 / ≤฿2,500 | 🌐 |
 | ศ. 25 | Story ×2 | "เมอร์รี่คริสต์มาส 🎄" + ย้ำ "รอบนี้ปิด 2 ม.ค. ร้านสั่ง 5 ม.ค." | 🌐 |
@@ -79,13 +79,14 @@
 
 ภาพ: ใช้รูปสินค้าจากเว็บร้าน (แคปหน้าการ์ด) หรือรูปทางการจากเว็บแบรนด์ — **ห้ามใช้รูปรีวิว/รูปคนอื่นจาก IG** · ถ้ามีของจริงในมือ ถ่ายเองดีที่สุด
 
-**JP1 — ของญี่ปุ่นเข้าร้าน (12 วิ)**
-1. (0–2) "ญี่ปุ่นเข้าร้านแล้ว 🇯🇵" พื้นหลังโลโก้ร้าน
-2. (2–4) มัทฉะ Ippodo / Nakamura Tokichi — "มัทฉะอูจิ · ชิสึโอกะ เริ่ม ฿390"
-3. (4–6) HUMAN MADE — "HUMAN MADE เริ่ม ฿590"
-4. (6–8) Snow Peak / Montbell — "แคมป์ & เอาท์ดอร์"
-5. (8–10) Hobonichi / Pokémon — "แพลนเนอร์ 2027 · Poke Peace"
-6. (10–12) "ปิดรับ 2 ม.ค. · ลิงก์ในไบโอ"
+**JP1 — "ร้านหิ้วให้" (15 วิ · เรนเดอร์แล้ว `marketing/reels/reel-JP1-motion-15s.mp4`)**
+ไม่โชว์สินค้า เล่าเป็นแอนิเมชันตัวหนังสือ
+1. (0–3) "อยากได้ของจากญี่ปุ่น · แต่ไม่ได้ไปเอง?" + เครื่องบินบินผ่าน
+2. (3–6.4) บัตรขึ้นเครื่อง HAULIO AIR TYO ✈ BKK · ปิดรับ 2 ม.ค. · ร้านสั่ง 5 ม.ค. · ตราประทับ "ฝากหาได้"
+3. (6.4–9.9) "สั่งง่าย 3 ขั้น" เลือกของ/ฝากหา → โอน+แนบสลิป → รอของถึงบ้าน
+4. (9.9–12.5) ชื่อแบรนด์วิ่ง 4 แถว + ป้าย "สั่งจากร้านทางการญี่ปุ่น"
+5. (12.5–15) "รอบญี่ปุ่นปิดรับ 2 ม.ค." + ปุ่ม "ลิงก์ในไบโอ 👆"
+แก้ข้อความ/วัน: `marketing/reels/source/motion.html` แล้วรัน `render.js` (ต้องมี playwright-core + ffmpeg)
 
 **JP2 — มัทฉะลาเต้ 3 ราคา (12 วิ)**
 1. "มัทฉะลาเต้ที่บ้าน 3 งบ 🍵"
@@ -102,8 +103,8 @@
 "ไปญี่ปุ่นหน้าหนาว เตรียมอะไรดี ❄️" → ถุงเท้าเมอริโน ฿790 → หมวกไหมพรม ฿890 → Superior Down ฿6,090 → "Montbell ร้านทางการญี่ปุ่น" → "ปิดรับ 2 ม.ค."
 ⚠️ ของรอบนี้ถึงไทยหลัง 5 ม.ค. — ใช้มุม "ทริปหน้า / ปีนี้" ไม่ใช่ "ทริปปีใหม่"
 
-**JP5 — Hobonichi 2027 (10 วิ)**
-"แพลนเนอร์ปี 2027 จากญี่ปุ่น 📓" → Techo A6 ฿1,690 → weeks ฿990 → weeks Moomin ฿1,190 → ปก Hello Kitty ฿390 → "ของถึงต้นปีพอดี · ปิดรับ 2 ม.ค."
+**JP5 — Pokémon Center Poke Peace (10 วิ)**
+"Poke Peace มีแค่ Pokémon Center ญี่ปุ่น ⚡" → Idol Mic Charm ฿990 → Plush Towel Holder ฿990 → Patch Card Holder ฿1,090 → "ปิดรับ 2 ม.ค."
 
 **JP6 — ของใช้ทุกวัน (10 วิ)**
 KINTO Travel Tumbler ฿1,090 → ReFa Heart Brush ฿890 → Royce Nama ฿390 → "ปิดรับ 2 ม.ค."
@@ -132,8 +133,8 @@ KINTO Travel Tumbler ฿1,090 → ReFa Heart Brush ฿890 → Royce Nama ฿390 
 **C3 — ของขวัญให้ตัวเองต้นปี (5 สไลด์)**
 1. "เริ่มปีด้วยของดีจากญี่ปุ่น 🎍"
 2. ≤฿600: HUMAN MADE Carabiner ฿590 · Heart Soap ฿590 · Ippodo Ikuyo ฿590 · Royce Matcha Bar ฿590
-3. ≤฿1,200: Hobonichi weeks Moomin ฿1,190 · KINTO Tumbler ฿1,090 · Poke Peace ฿990–1,090
-4. ≤฿2,500: HUMAN MADE Holiday Boot Mug ฿1,890 · Hobonichi Techo A6 ฿1,690 · Snow Peak Sierra Cup ฿1,290 · Ti Mug ฿2,190
+3. ≤฿1,200: KINTO Tumbler ฿1,090 · Poke Peace ฿990–1,090
+4. ≤฿2,500: HUMAN MADE Holiday Boot Mug ฿1,890 · Snow Peak Sierra Cup ฿1,290 · Ti Mug ฿2,190
 5. "ปิดรับ 2 ม.ค. · ของถึงหลัง 5 ม.ค."
 
 **C4 — FAQ ก่อนสั่ง** ใช้ข้อความจาก `highlights.md` ส่วน FAQ แก้วันเป็น "ปิดรับ 2 ม.ค. · ร้านสั่ง 5 ม.ค."
@@ -144,11 +145,11 @@ KINTO Travel Tumbler ฿1,090 → ReFa Heart Brush ฿890 → Royce Nama ฿390 
 
 **JP1**
 ของญี่ปุ่นเข้าร้านแล้วค่า 🇯🇵
-มัทฉะอูจิ & ชิสึโอกะ · HUMAN MADE · Snow Peak · Montbell · Hobonichi 2027 · Pokémon Center
+มัทฉะอูจิ & ชิสึโอกะ · HUMAN MADE · Snow Peak · Montbell · Pokémon Center
 สั่งจากร้านทางการในญี่ปุ่นทุกชิ้น ✨
 📅 ปิดรับ 2 ม.ค. · ร้านสั่งของ 5 ม.ค.
 🛒 สั่งที่ลิงก์ในไบโอ · ไม่มีตัวที่อยากได้ กด "ฝากหา" ส่งรูปมาได้เลยนะคะ
-#พรีออเดอร์ญี่ปุ่น #มัทฉะ #humanmade #snowpeak #montbell #hobonichi
+#พรีออเดอร์ญี่ปุ่น #มัทฉะ #humanmade #snowpeak #montbell #pokemoncenter
 
 **JP2**
 มัทฉะลาเต้ที่บ้าน 3 งบ 🍵
@@ -171,7 +172,7 @@ HUMAN MADE งบเท่าไหร่ได้อะไร ❤️
 
 ## LINE OA broadcast (เพื่อนน้อย — ส่ง 2 ครั้งพอ)
 
-- **ศ. 18 ธ.ค.** "ของญี่ปุ่นเข้าร้านแล้ว 60+ ชิ้น 🇯🇵 มัทฉะ · HUMAN MADE · Snow Peak · Hobonichi 2027 ปิดรับ 2 ม.ค. 👉 [ลิงก์ร้าน]"
+- **ศ. 18 ธ.ค.** "ของญี่ปุ่นเข้าร้านแล้ว 60+ ชิ้น 🇯🇵 มัทฉะ · HUMAN MADE · Snow Peak · Pokémon Center ปิดรับ 2 ม.ค. 👉 [ลิงก์ร้าน]"
 - **พ. 30 ธ.ค.** "อีก 3 วันปิดรอบญี่ปุ่น ⏳ ปิด 2 ม.ค. 23:59 ร้านสั่งของ 5 ม.ค. 👉 [ลิงก์ร้าน] · อยากได้ตัวที่ไม่มีในร้าน ฝากหาได้ 👉 [ลิงก์ฝากหา]"
 
 ## ต้องเตรียมก่อนเริ่ม (เจ้าของร้าน)
