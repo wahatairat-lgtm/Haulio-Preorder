@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=1080" />
+<style>
+  :root { --maroon:#550017; --paper:#fbf8f2; --kraft:#d8c19a; --ink:#2a1a1d; --muted:#6a5a58; --line:#dcd0bd; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--paper); font-family: 'Prompt', sans-serif; color: var(--ink); }
+  .scene { position: absolute; inset: 0; opacity: 0; transition: opacity .3s ease; }
+  .scene.on { opacity: 1; }
+  .kraft { background: var(--kraft); color: var(--ink); }
+  .maroon { background: var(--maroon); color: var(--paper); }
+  .paper { background: var(--paper); }
+  .safe { position: absolute; left: 80px; right: 80px; top: 250px; bottom: 420px; display: flex; flex-direction: column; justify-content: center; }
+  .brand { position: absolute; left: 80px; top: 120px; height: 72px; mix-blend-mode: multiply; }
+  .maroon .brand { mix-blend-mode: normal; background: var(--paper); padding: 8px 14px; border-radius: 12px; }
+  .kick { font-size: 46px; font-weight: 500; opacity: .8; }
+  .big { font-size: 150px; line-height: 1.12; font-weight: 700; letter-spacing: -.02em; color: var(--maroon); }
+  .maroon .big { color: var(--paper); }
+  .pill { display: inline-block; border: 7px solid var(--maroon); color: var(--maroon); padding: 6px 44px; border-radius: 22px; transform: rotate(-3deg); font-weight: 800; font-size: 118px; margin-top: 36px; align-self: flex-start; }
+  /* ป้ายใบปะหน้าติดเทป */
+  .label { position: absolute; left: 80px; right: 80px; bottom: 330px; background: var(--paper); border: 3px solid var(--line); border-radius: 22px; padding: 30px 40px; display: flex; justify-content: space-between; font-size: 44px; font-weight: 600; transform: rotate(-.8deg); box-shadow: 0 6px 24px rgba(42,26,29,.14); }
+  .label::before, .label::after { content: ''; position: absolute; top: -20px; width: 150px; height: 40px; background: #eadcc4; border-radius: 6px; opacity: .95; }
+  .label::before { left: 70px; transform: rotate(-4deg); } .label::after { right: 70px; transform: rotate(4deg); }
+  .photoWrap { position: relative; align-self: center; width: 900px; }
+  .photo { width: 900px; height: 900px; border-radius: 44px; overflow: hidden; background: #e9e0d0; box-shadow: 0 14px 40px rgba(42,26,29,.16); }
+  .photo img { width: 100%; height: 100%; object-fit: cover; }
+  .sticker { position: absolute; right: 24px; bottom: -48px; background: var(--maroon); color: var(--paper); border: 9px solid var(--paper); border-radius: 999px; padding: 22px 54px; font-size: 104px; font-weight: 800; transform: rotate(-6deg); letter-spacing: -.02em; box-shadow: 0 10px 28px rgba(42,26,29,.25); }
+  .brandname { font-size: 38px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 96px; }
+  .name { font-size: 64px; font-weight: 600; margin-top: 10px; line-height: 1.2; }
+  .tag { align-self: flex-start; font-size: 40px; font-weight: 600; background: #eadcc4; color: #3a2c19; border-radius: 999px; padding: 8px 30px; margin-top: 24px; }
+  .claim { font-size: 42px; color: var(--muted); margin-top: 14px; }
+  .foot { position: absolute; left: 80px; right: 80px; bottom: 330px; display: flex; justify-content: space-between; font-size: 40px; font-weight: 600; border-top: 3px solid var(--line); padding-top: 22px; color: var(--muted); }
+  .maroon .foot { border-color: rgba(251,248,242,.35); color: rgba(251,248,242,.85); }
+  .cta { font-size: 124px; font-weight: 700; line-height: 1.15; }
+  .btn { display: inline-block; background: var(--paper); color: var(--maroon); font-size: 66px; font-weight: 700; padding: 30px 74px; border-radius: 24px; margin-top: 64px; align-self: flex-start; }
+  #flv .photo { height: 600px; }
+  #flv .brandname { margin-top: 84px; font-size: 32px; }
+  .flavor { font-size: 96px; font-weight: 700; line-height: 1.1; min-height: 230px; margin-top: 70px; color: var(--maroon); }
+  .chip { display:inline-block; font-size: 46px; font-weight:600; background: var(--maroon); color: var(--paper); border-radius: 999px; padding: 8px 32px; }
+  .dots { display:flex; gap: 14px; margin-top: 26px; }
+  .dots i { width: 24px; height: 24px; border-radius: 50%; background: var(--line); }
+  .dots i.on { background: var(--maroon); }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+const q = new URLSearchParams(location.search); const V = q.get('v') || 'A';
+const P = (id) => `assets/products/${id}.jpg`;
+const FOOT = '<div class="foot"><span>ปิดรับ 17 ต.ค.</span><span>ส่ง 19 ต.ค.</span></div>';
+const logo = '<img class="brand" src="assets/logo.jpg" />';
+const product = (s) => `<section class="scene paper" data-d="${s.d}">${logo}<div class="safe"><div class="photoWrap"><div class="photo"><img src="${P(s.id)}"/></div><div class="sticker">฿${s.price}</div></div><div class="brandname">${s.brand}</div><div class="name">${s.name}</div><div class="tag">${s.tag}</div>${s.claim ? `<div class="claim">${s.claim}</div>` : ''}</div>${FOOT}</section>`;
+const hook = (s) => `<section class="scene kraft" data-d="${s.d}">${logo}<div class="safe"><div class="kick">${s.kick}</div><div class="big">${s.l1}<br>${s.l2}</div>${s.pill ? `<div class="pill">${s.pill}</div>` : ''}</div><div class="label"><span>ปิดรับ 17 ต.ค.</span><span>ส่ง 19 ต.ค.</span></div></section>`;
+const cta = (s) => `<section class="scene maroon" data-d="${s.d}">${logo}<div class="safe"><div class="cta">${s.l1}<br>${s.l2}</div><div class="btn">${s.btn}</div></div>${FOOT}</section>`;
+const P1 = (d,id,brand,name,price,tag,claim) => product({d,id,brand,name,price,tag,claim});
+
+const SCENES = {
+  A: [ hook({d:2.6,kick:'ของเกาหลีตัวฮิต',l1:'สั่งก่อน',l2:'ปิดรับ',pill:'17 ต.ค.'}),
+       P1(2.6,'K01','Beauty of Joseon','Relief Sun SPF50+',490,'กันแดด'),
+       P1(2.6,'K03','COSRX','Snail 96 Mucin Essence',590,'เอสเซนส์'),
+       P1(2.6,'K04','Torriden','DIVE-IN Hyaluronic Serum',790,'เซรั่ม'),
+       P1(2.6,'K15','Crunt!n','โปรตีนเชคกรอบ เลือกได้ 7 รส',150,'โปรตีน'),
+       cta({d:2.6,l1:'เลือกสินค้า',l2:'ในลิงก์ไบโอ',btn:'ร้าน Haulio'}) ],
+  B: [ hook({d:2.4,kick:'สกินแคร์เกาหลี',l1:'3 ตัวฮิต',l2:'ใน Olive Young',pill:'ถึง 17 ต.ค.'}),
+       P1(2.8,'K01','Beauty of Joseon','Relief Sun SPF50+',490,'กันแดด','กันแดดขายดีของ Olive Young'),
+       P1(2.8,'K03','COSRX','Snail 96 Mucin Essence',590,'เอสเซนส์','ติดท็อปขายดีของ Olive Young'),
+       P1(2.8,'K04','Torriden','DIVE-IN Serum',790,'เซรั่ม','เซรั่มขายดีของ Olive Young'),
+       cta({d:2.4,l1:'สั่งง่ายๆ',l2:'ผ่านลิงก์ไบโอ',btn:'ร้าน Haulio'}) ],
+  C: [ hook({d:2.3,kick:'โปรตีนชงแบบกรอบ',l1:'Crunt!n',l2:'มี 7 รส',pill:'฿150'}),
+       'FLAVORS',
+       cta({d:2.6,l1:'เลือกรสได้',l2:'ในหน้าร้าน',btn:'ร้าน Haulio'}) ],
+  D: [ hook({d:2.4,kick:'เมคอัพเกาหลี',l1:'ลิปทินท์',l2:'และคุชชั่น',pill:'ถึง 17 ต.ค.'}),
+       P1(2.8,'K07','rom&nd','Juicy Lasting Tint',290,'ลิปทินท์'),
+       P1(2.8,'K12','TIRTIR','Mask Fit Red Cushion',790,'คุชชั่น'),
+       cta({d:2.4,l1:'เลือกสีได้',l2:'ในลิงก์ไบโอ',btn:'ร้าน Haulio'}) ],
+  E: [ hook({d:2.4,kick:'สกินแคร์เกาหลี',l1:'แพ็กคู่',l2:'หยิบเข้าตะกร้า',pill:'ถึง 17 ต.ค.'}),
+       P1(2.8,'K20','Torriden','DIVE-IN Serum 50ml x2',1290,'เซ็ตเซรั่ม'),
+       P1(2.8,'K21','Beauty of Joseon','Relief Sun แพ็กคู่',890,'กันแดด'),
+       cta({d:2.4,l1:'สั่งง่ายๆ',l2:'ผ่านลิงก์ไบโอ',btn:'ร้าน Haulio'}) ],
+};
+const FLAV = ['Cookie Milk','Blueberry Yogurt Pop','Matcha Crush','Choco Is Back','Honey Sweet Potato','Corn Flakee','Grain Granola'];
+function flavors(){
+  const dots = FLAV.map(()=>'<i></i>').join('');
+  return `<section class="scene paper" id="flv" data-d="${FLAV.length*0.95+0.3}">${logo}<div class="safe"><div class="photoWrap"><div class="photo"><img src="${P('K15')}"/></div><div class="sticker">฿150</div></div><div class="brandname">Crunt!n Crunchy Ball Protein Shake 50g</div><div class="flavor" id="fl" style="margin-top:20px"></div><div class="dots">${dots}</div></div>${FOOT}</section>`;
+}
+const list = SCENES[V].map(s => s === 'FLAVORS' ? flavors() : s);
+document.getElementById('stage').innerHTML = list.join('');
+const scenes = [...document.querySelectorAll('.scene')];
+window.TOTAL = scenes.reduce((a,s)=>a+parseFloat(s.dataset.d),0);
+window.start = function(){
+  let t = 0;
+  scenes.forEach((s)=>{
+    const d = parseFloat(s.dataset.d);
+    setTimeout(()=>{ scenes.forEach(x=>x.classList.remove('on')); s.classList.add('on');
+      if (s.id==='flv'){ const fl=document.getElementById('fl'); const dots=[...s.querySelectorAll('.dots i')];
+        FLAV.forEach((f,k)=>setTimeout(()=>{ fl.innerHTML=`<span class="chip">รส ${k+1}/7</span><br>${f}`; dots.forEach((x,j)=>x.classList.toggle('on',j===k)); }, 150+k*950)); }
+    }, t*1000);
+    t += d;
+  });
+  return window.TOTAL;
+};
+</script>
+</body>
+</html>
