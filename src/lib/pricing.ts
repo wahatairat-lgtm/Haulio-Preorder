@@ -45,7 +45,7 @@ export function settingNumber(value: unknown, fallback: number): number {
   if (typeof value !== 'string') return fallback
   const s = value.trim()
   if (!s) return fallback
-  const n = Number(s.replace(/[^\d.\-]/g, ''))
+  const n = Number(s.replace(/[^\d.-]/g, ''))
   if (!Number.isFinite(n) || s.replace(/[^\d]/g, '') === '') return fallback
   return s.endsWith('%') ? n / 100 : n
 }
