@@ -411,7 +411,7 @@ function createOrder(body) {
     return { orderId: orderId, slipSaved: Boolean(slipUrl) }
   })
   if (!result.duplicate) {
-    notifyAdmin(newOrderMessage(orderId, body, cleanItems, slipUrl, flags))
+    notifyAdmin(newOrderMessage(orderId, body, cleanItems, slipUrl, flags), slipFile ? [lineImageUrl(slipFile)] : [])
   }
   return result
 }
@@ -669,7 +669,7 @@ function createRequest(body) {
     // อีกคำขอที่มาพร้อมกันบันทึกไปแล้ว — ทิ้งรูปชุดนี้
     files.forEach((f) => f.setTrashed(true))
   } else {
-    notifyAdmin(newRequestMessage(result.requestId, body, files.length))
+    notifyAdmin(newRequestMessage(result.requestId, body, files.length), files.map(lineImageUrl))
     files.forEach((f, i) => {
       try {
         f.setName(result.requestId + '_' + (i + 1) + '.jpg')
@@ -867,7 +867,13 @@ function onOpen() {
 // ไม่ได้ตั้งค่า = ไม่ส่ง (ออเดอร์ยังบันทึกปกติ) · ส่งไม่สำเร็จ = แค่ log ไม่ทำให้ออเดอร์พัง
 const LINE_PUSH_URL = 'https://api.line.me/v2/bot/message/push'
 
-function notifyAdmin(text) {
+// รูปที่ LINE ดึงได้ตรง (ไม่ redirect) — ไฟล์ต้องแชร์ "ทุกคนที่มีลิงก์" อยู่แล้ว (saveSlipImage / saveRequestPhoto ตั้งไว้)
+function lineImageUrl(file) {
+  return 'https://lh3.googleusercontent.com/d/' + file.getId()
+}
+
+/** ส่งข้อความ + รูป (สูงสุด 4 รูป, LINE รับ 5 ข้อความต่อครั้ง) ถึงแอดมินทุกคนใน LINE_ADMIN_TO */
+function notifyAdmin(text, imageUrls) {
   try {
     const props = PropertiesService.getScriptProperties()
     const token = String(props.getProperty('LINE_CHANNEL_TOKEN') || '').trim()
@@ -876,6 +882,9 @@ function notifyAdmin(text) {
       .map((x) => x.trim())
       .filter(Boolean)
     if (!token || to.length === 0) return { sent: 0, skipped: 'not configured' }
+    const messages = [{ type: 'text', text: String(text).slice(0, 4900) }].concat(
+      (imageUrls || []).slice(0, 4).map((u) => ({ type: 'image', originalContentUrl: u + '=w1600', previewImageUrl: u + '=w400' })),
+    )
     let sent = 0
     const errors = []
     to.forEach((id) => {
@@ -883,7 +892,7 @@ function notifyAdmin(text) {
         method: 'post',
         contentType: 'application/json',
         headers: { Authorization: 'Bearer ' + token },
-        payload: JSON.stringify({ to: id, messages: [{ type: 'text', text: String(text).slice(0, 4900) }] }),
+        payload: JSON.stringify({ to: id, messages: messages }),
         muteHttpExceptions: true,
       })
       if (res.getResponseCode() === 200) sent++

@@ -59,7 +59,7 @@ interface World {
   lockFree: boolean
   driveBroken: boolean
   props: Record<string, string>
-  pushes?: { url: string; to: string; text: string; auth: string }[]
+  pushes?: { url: string; to: string; text: string; auth: string; images: string[] }[]
   pushStatus?: number
 }
 
@@ -124,7 +124,7 @@ function load(world: World) {
     UrlFetchApp: {
       fetch: (url: string, opt: { payload: string; headers: Record<string, string> }) => {
         const p = JSON.parse(opt.payload)
-        ;(world.pushes ??= []).push({ url, to: p.to, text: p.messages[0].text, auth: opt.headers.Authorization })
+        ;(world.pushes ??= []).push({ url, to: p.to, text: p.messages[0].text, auth: opt.headers.Authorization, images: p.messages.slice(1).map((m: { type: string; originalContentUrl: string }) => m.type + ':' + m.originalContentUrl) })
         const code = world.pushStatus ?? 200
         return { getResponseCode: () => code, getContentText: () => (code === 200 ? '{}' : '{"message":"bad token"}') }
       },
@@ -399,10 +399,13 @@ test('Code.gs: LINE alert to admin on new order / request, none on retry or when
   assert.equal(w.pushes?.[0].auth, 'Bearer tok')
   assert.match(w.pushes![0].text, new RegExp('ออเดอร์ใหม่ ' + r.orderId))
   assert.doesNotMatch(w.pushes![0].text, /0812345678/) // ไม่ส่งเบอร์ลูกค้า
+  assert.equal(w.pushes![0].images.length, 1) // รูปสลิปแนบไปด้วย
+  assert.match(w.pushes![0].images[0], /^image:https:\/\/lh3\.googleusercontent\.com\/d\/.+=w1600$/)
   api.post({ ...order(), clientRef: 'ref-order-0002' }) // กดซ้ำ → ไม่แจ้งซ้ำ
   assert.equal(w.pushes?.length, 2)
   const req = api.post({ action: 'createRequest', photos: [{ base64: 'AAA' }], title: 'Hand cream', country: 'jp', qty: 1, lineName: 'mai', phone: '0812345678', clientRef: 'ref-req-notify1' })
   assert.match(w.pushes![2].text, new RegExp('ฝากหาใหม่ ' + req.requestId))
+  assert.equal(w.pushes![2].images.length, 1) // รูปสินค้าที่ลูกค้าแนบ
   // LINE ล่ม → ออเดอร์ยังสำเร็จ
   w.pushStatus = 401
   const r3 = api.post({ ...order(), clientRef: 'ref-order-0003' })
