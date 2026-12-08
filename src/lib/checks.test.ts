@@ -246,3 +246,22 @@ test('policy text matches the shop policy table', async () => {
   assert.match(POLICY.damage, /3 วัน/)
   assert.match(POLICY.hours, /10:00–21:00/)
 })
+
+// ───────────── attribution (measurement.md ข้อ 5) ─────────────
+
+test('attribution: clean, hash + search params, first/last touch', async () => {
+  const { cleanAttr, readParams, mergeTouch } = await import('./attribution.ts')
+  assert.equal(cleanAttr('IG-Bio!!'), 'ig-bio')
+  assert.equal(cleanAttr('x'.repeat(50)).length, 40)
+  assert.equal(readParams('', '#/welcome'), null)
+  assert.equal(readParams('?fbclid=abc', '#/welcome')?.ref, undefined)
+  assert.deepEqual(readParams('?ref=a', '#/welcome?utm_source=IG'), { at: '', ref: 'a', utm_source: 'ig' })
+  const d1 = Date.parse('2026-12-15T10:00:00Z')
+  let s = mergeTouch({}, readParams('', '#/welcome?ref=a'), d1)
+  s = mergeTouch(s, readParams('', '#/request'), d1 + 1000) // ไม่มีพารามิเตอร์ = ไม่แตะ
+  s = mergeTouch(s, readParams('', '#/request?ref=b'), d1 + 86_400_000)
+  assert.equal(s.first?.ref, 'a')
+  assert.equal(s.last?.ref, 'b')
+  s = mergeTouch(s, readParams('', '#/?ref=c'), d1 + 61 * 86_400_000) // first เก่ากว่า 60 วัน → เริ่มใหม่
+  assert.equal(s.first?.ref, 'c')
+})

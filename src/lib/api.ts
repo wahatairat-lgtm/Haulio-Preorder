@@ -1,3 +1,4 @@
+import { getAttribution } from './attribution'
 import { ApiError, call, type CallOptions } from './http'
 import type { BankInfo, CartItem, Category, CustomerRequest, Order, Product, RequestStatus, Schedule } from '../types'
 
@@ -102,7 +103,7 @@ export interface OrderResult {
 }
 
 export async function submitOrder(payload: NewOrderPayload): Promise<OrderResult> {
-  const data = await postJson<{ orderId?: string; slipSaved?: boolean }>({ action: 'createOrder', ...payload })
+  const data = await postJson<{ orderId?: string; slipSaved?: boolean }>({ action: 'createOrder', ...payload, ...getAttribution() })
   if (!data.orderId) throw new ApiError('server')
   return { orderId: data.orderId, slipSaved: data.slipSaved !== false }
 }
@@ -129,7 +130,7 @@ export interface NewRequestPayload {
 }
 
 export async function submitRequest(payload: NewRequestPayload): Promise<string> {
-  const data = await postJson<{ requestId?: string }>({ action: 'createRequest', ...payload })
+  const data = await postJson<{ requestId?: string }>({ action: 'createRequest', ...payload, ...getAttribution() })
   if (!data.requestId) throw new ApiError('server')
   return data.requestId
 }

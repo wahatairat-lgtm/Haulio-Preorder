@@ -229,7 +229,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       ...readJson(ORDER_KEY, {}),
       [orderId]: { id: orderId, items: body.items, total: body.total, customerName: '', customerPhone: '', address: '', slipUrl: '', status: 'pending', createdAt: new Date().toISOString(), trackingNo: '' },
     })
-    console.info('[mock] createOrder', orderId, body.items.length, 'lines', body.total)
+    console.info('[mock] createOrder', orderId, body.items.length, 'lines', body.total, 'ref', body.ref, 'refFirst', body.refFirst)
     return respond({ orderId, slipSaved: !f.slipFail })
   }
   return json({ error: 'unknown action' })

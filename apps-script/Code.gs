@@ -11,7 +11,7 @@ const REQUEST_FOLDER_NAME = 'Haulio Preorder Requests'
 const REQUEST_HEADERS = [
   'requestId', 'createdAt', 'customerName', 'lineName', 'phone', 'country', 'title', 'link', 'photoUrls',
   'qty', 'options', 'note', 'originPrice', 'weightKg', 'quote', 'quoteExpiresAt', 'status', 'adminNote', 'lineMessage',
-  'clientRef',
+  'clientRef', 'ref', 'refFirst', 'utmSource', 'utmMedium', 'utmCampaign', 'utmContent',
 ]
 const REQUEST_STATUSES = ['new', 'quoted', 'accepted', 'ordered', 'unavailable', 'expired']
 
@@ -22,7 +22,14 @@ const ORDER_LEGACY_HEADERS = [
   'orderId', 'createdAt', 'customerName', 'customerPhone', 'address', 'note', 'itemsJson', 'total', 'slipUrl', 'status', 'lineId',
 ]
 // trackingNo = เลขพัสดุ (แอดมินกรอก, ลูกค้าเห็นที่ #/track) · adminNote = โน้ตภายใน (คืนเงินรายการ/ส่งช้า ฯลฯ — ลูกค้าไม่เห็น)
-const ORDER_EXTRA_HEADERS = ['clientRef', 'flags', 'trackingNo', 'adminNote']
+// ref ... utmContent = ลูกค้ามาจากลิงก์ไหน (marketing/growth/measurement.md ข้อ 5)
+const ATTR_KEYS = ['ref', 'refFirst', 'utmSource', 'utmMedium', 'utmCampaign', 'utmContent']
+const ORDER_EXTRA_HEADERS = ['clientRef', 'flags', 'trackingNo', 'adminNote'].concat(ATTR_KEYS)
+
+/** ทำความสะอาดซ้ำฝั่งเซิร์ฟเวอร์ — regex เดียวกับ src/lib/attribution.ts */
+function cleanAttr(v) {
+  return String(v || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40)
+}
 
 const MAX_PHOTOS = 5
 const MAX_PHOTO_BASE64 = 2800000 // ≈ 2 MB ต่อรูป (แอปบีบเหลือ ≤ 1 MB แล้ว — กันคนยิง API ตรง)
@@ -391,6 +398,9 @@ function createOrder(body) {
     ].forEach((v, i) => (row[i] = v))
     if (idx.clientRef !== undefined) row[idx.clientRef] = clientRef
     if (idx.flags !== undefined) row[idx.flags] = flags.join(' | ')
+    ATTR_KEYS.forEach((k) => {
+      if (idx[k] !== undefined) row[idx[k]] = cleanAttr(body[k])
+    })
     sheet.appendRow(row)
 
     // ของฝากหาที่อยู่ในออเดอร์นี้ → สถานะ ordered + จดเลขออเดอร์ไว้ใน adminNote
@@ -612,7 +622,7 @@ function createRequest(body) {
 
   const result = withLock(() => {
     const sheet = requestsSheet()
-    const idx = ensureHeaders(sheet, ['clientRef'])
+    const idx = ensureHeaders(sheet, ['clientRef'].concat(ATTR_KEYS))
     const existingRef = findByClientRef(sheet, idx.clientRef, idx.requestId, clientRef)
     if (existingRef) return { requestId: existingRef, duplicate: true }
 
@@ -642,6 +652,7 @@ function createRequest(body) {
       adminNote: files.length < photos.length ? 'รูปอัปโหลดได้ ' + files.length + '/' + photos.length : '',
       clientRef: clientRef,
     }
+    ATTR_KEYS.forEach((k) => (values[k] = cleanAttr(body[k])))
     const row = new Array(sheet.getLastColumn()).fill('')
     Object.keys(values).forEach((k) => {
       if (idx[k] !== undefined) row[idx[k]] = values[k]

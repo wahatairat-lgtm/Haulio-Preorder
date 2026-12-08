@@ -190,6 +190,8 @@ const order = (over: Record<string, unknown> = {}) => ({
   slipBase64: 'AAAA',
   slipFileName: 'slip.jpg',
   clientRef: 'ref-order-0001',
+  ref: 'IG-Bio!!',
+  refFirst: 'oc-261222',
   ...over,
 })
 
@@ -223,12 +225,14 @@ test('Code.gs: createOrder appends with legacy columns, adds clientRef/flags hea
   assert.match(String(r1.orderId), /^HL[0-9A-F]{8}$/)
   assert.equal(r1.slipSaved, true)
   const sheet = w.sheets.Orders
-  assert.deepEqual(sheet.rows[0].slice(10), ['lineId', 'clientRef', 'flags', 'trackingNo', 'adminNote'])
+  assert.deepEqual(sheet.rows[0].slice(10), ['lineId', 'clientRef', 'flags', 'trackingNo', 'adminNote', 'ref', 'refFirst', 'utmSource', 'utmMedium', 'utmCampaign', 'utmContent'])
   const row = sheet.rows[2]
   assert.equal(row[3], "'0812345678")
   assert.equal(row[10], 'mai')
   assert.equal(row[11], 'ref-order-0001')
   assert.equal(row[12], '')
+  assert.equal(row[15], 'ig-bio')
+  assert.equal(row[16], 'oc-261222')
   // slip ไม่ได้ไปอยู่ในโฟลเดอร์ที่อยู่ในถังขยะ
   assert.ok(w.folders.some((f) => f.name === 'Haulio Preorder Slips' && !f.trashed))
   // กดซ้ำด้วย clientRef เดิม → ออเดอร์เดิม ไม่มีแถวใหม่
