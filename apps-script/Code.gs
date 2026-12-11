@@ -36,6 +36,9 @@ const MAX_PHOTO_BASE64 = 2800000 // ≈ 2 MB ต่อรูป (แอปบี
 const MAX_SLIP_BASE64 = 8000000
 const MAX_ORDER_LINES = 50
 const LOCK_WAIT_MS = 25000
+// เพดานต่อชั่วโมง กันคนยิง API รัวๆ จน Drive เต็ม / โควตา LINE หมด (เป็นเพดานรวมทั้งร้าน เพราะ Apps Script ไม่เห็น IP)
+const MAX_ORDERS_PER_HOUR = 40
+const MAX_REQUESTS_PER_HOUR = 20
 
 function doGet(e) {
   try {
@@ -88,6 +91,20 @@ function serverError(err) {
   if (err && err.haulioBusy) return jsonResponse({ error: 'busy' })
   console.error(err && err.stack ? err.stack : err)
   return jsonResponse({ error: 'server', message: 'ระบบร้านขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่' })
+}
+
+/** นับจำนวนครั้งในชั่วโมงนี้ · เกินเพดาน → true · cache ใช้ไม่ได้ → ปล่อยผ่าน (ไม่ให้ลูกค้าจริงสั่งไม่ได้) */
+function overHourlyLimit(kind, max) {
+  try {
+    const cache = CacheService.getScriptCache()
+    const key = 'rate:' + kind + ':' + Math.floor(Date.now() / 3600000)
+    const used = Number(cache.get(key)) || 0
+    if (used >= max) return true
+    cache.put(key, String(used + 1), 3600)
+  } catch (err) {
+    console.error('rate limit unavailable', err)
+  }
+  return false
 }
 
 function invalid(message) {
@@ -358,6 +375,10 @@ function createOrder(body) {
     if (existing) return { orderId: existing, duplicate: true }
   }
 
+  if (overHourlyLimit('order', MAX_ORDERS_PER_HOUR)) {
+    return invalid('ตอนนี้มีคำสั่งซื้อเข้ามามากผิดปกติ ถ้าโอนเงินแล้ว ส่งสลิปทาง LINE OA ของร้านได้เลย')
+  }
+
   const orderId = 'HL' + Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase()
   const flags = []
   let slipUrl = ''
@@ -411,7 +432,7 @@ function createOrder(body) {
     return { orderId: orderId, slipSaved: Boolean(slipUrl) }
   })
   if (!result.duplicate) {
-    notifyAdmin(newOrderMessage(orderId, body, cleanItems, slipUrl, flags), slipFile ? [lineImageUrl(slipFile)] : [])
+    notifyAdmin(newOrderMessage(orderId, body, cleanItems, slipUrl, flags), [])
   }
   return result
 }
@@ -455,9 +476,8 @@ function saveSlipImage(base64, fileName, orderId) {
   const ext = safeName.split('.').pop().toLowerCase()
   const mimeType = ext === 'png' ? 'image/png' : 'image/jpeg'
   const blob = Utilities.newBlob(bytes, mimeType, orderId + '_' + safeName)
-  const file = folder.createFile(blob)
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW)
-  return file
+  // ไม่แชร์ลิงก์: สลิปมีข้อมูลบัญชีลูกค้า เปิดได้เฉพาะคนที่มีสิทธิ์ในโฟลเดอร์ Drive
+  return folder.createFile(blob)
 }
 
 // ───────────────────────────── สูตรราคา ─────────────────────────────
@@ -578,10 +598,9 @@ const REQUEST_ID_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // ไม่มี
 
 function newRequestId(existing) {
   for (let attempt = 0; attempt < 50; attempt++) {
-    // 4 ตัว = 810,000 แบบ ถ้าสุ่มชนบ่อย (คำขอเยอะมาก) ขยับเป็น 5 ตัว
-    const len = attempt < 20 ? 4 : 5
+    // 8 ตัว ≈ 8.5 แสนล้านแบบ — ใครมีรหัสก็เปิดดูรูป/หมายเหตุได้ จึงต้องเดาไม่ได้
     let id = 'REQ-'
-    for (let i = 0; i < len; i++) id += REQUEST_ID_ALPHABET[Math.floor(Math.random() * REQUEST_ID_ALPHABET.length)]
+    for (let i = 0; i < 8; i++) id += REQUEST_ID_ALPHABET[Math.floor(Math.random() * REQUEST_ID_ALPHABET.length)]
     if (!existing[id]) return id
   }
   throw new Error('cannot allocate request id')
@@ -628,6 +647,10 @@ function createRequest(body) {
       const prev = existingRequestIds(sheet, items.length, refOf)
       if (prev) return { requestId: prev[0], requestIds: prev, duplicate: true }
     }
+  }
+
+  if (overHourlyLimit('request', MAX_REQUESTS_PER_HOUR)) {
+    return invalid('ตอนนี้มีคำขอเข้ามามากผิดปกติ ลองใหม่ภายหลัง หรือส่งรูปทาง LINE OA ของร้าน')
   }
 
   // อัปโหลดรูปก่อนเข้า lock (ช้า ไม่ควรขวางคนอื่น) ตั้งชื่อชั่วคราว แล้วค่อยเปลี่ยนเป็นรหัสคำขอ
@@ -911,6 +934,7 @@ function onOpen() {
     .createMenu('Haulio')
     .addItem('คำนวณราคาฝากหาใหม่ทั้งแท็บ', 'recalcAllRequests')
     .addItem('ทดสอบแจ้งเตือน LINE', 'testLineNotify')
+    .addItem('ปิดลิงก์สาธารณะของสลิปเก่า', 'lockOldSlips')
     .addToUi()
 }
 
@@ -921,7 +945,7 @@ function onOpen() {
 // ไม่ได้ตั้งค่า = ไม่ส่ง (ออเดอร์ยังบันทึกปกติ) · ส่งไม่สำเร็จ = แค่ log ไม่ทำให้ออเดอร์พัง
 const LINE_PUSH_URL = 'https://api.line.me/v2/bot/message/push'
 
-// รูปที่ LINE ดึงได้ตรง (ไม่ redirect) — ไฟล์ต้องแชร์ "ทุกคนที่มีลิงก์" อยู่แล้ว (saveSlipImage / saveRequestPhoto ตั้งไว้)
+// รูปที่ LINE ดึงได้ตรง (ไม่ redirect) — ไฟล์ต้องแชร์ "ทุกคนที่มีลิงก์" อยู่แล้ว (saveRequestPhoto ตั้งไว้)
 function lineImageUrl(file) {
   return 'https://lh3.googleusercontent.com/d/' + file.getId()
 }
@@ -997,6 +1021,17 @@ function newRequestMessage(requestIds, body, items, filesByItem) {
     'LINE: ' + cleanText(body.lineName, 60),
     'ใส่ originPrice + weightKg แล้วแจ้งราคาใน 24 ชม. → แท็บ Requests: ' + sheetLink(),
   ].join('\n')
+}
+
+/** เมนู Haulio → ปิดลิงก์สาธารณะของสลิปที่อัปโหลดไว้ก่อนหน้านี้ (รันครั้งเดียวหลัง deploy) */
+function lockOldSlips() {
+  const files = driveFolder(SLIP_FOLDER_NAME).getFiles()
+  let count = 0
+  while (files.hasNext()) {
+    files.next().setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE)
+    count++
+  }
+  SpreadsheetApp.getUi().alert('ปิดลิงก์สาธารณะของสลิปแล้ว ' + count + ' ไฟล์')
 }
 
 /** เมนู Haulio → ทดสอบแจ้งเตือน LINE */

@@ -59,6 +59,8 @@ interface World {
   lockFree: boolean
   driveBroken: boolean
   props: Record<string, string>
+  cache?: Record<string, string>
+  shared?: string[]
   pushes?: { url: string; to: string; text: string; auth: string; images: string[] }[]
   pushStatus?: number
 }
@@ -75,7 +77,7 @@ function load(world: World) {
       world.files.push(file)
       return {
         getId: () => file.id,
-        setSharing: () => {},
+        setSharing: () => (world.shared ??= []).push(file.name),
         setName: (n: string) => (file.name = n),
         setTrashed: (t: boolean) => (file.trashed = t),
       }
@@ -91,6 +93,9 @@ function load(world: World) {
     LockService: { getScriptLock: () => ({ tryLock: () => world.lockFree, releaseLock: () => {} }) },
     PropertiesService: {
       getScriptProperties: () => ({ getProperty: (k: string) => world.props[k] ?? null, setProperty: (k: string, v: string) => (world.props[k] = v) }),
+    },
+    CacheService: {
+      getScriptCache: () => ({ get: (k: string) => world.cache?.[k] ?? null, put: (k: string, v: string) => ((world.cache ??= {})[k] = v) }),
     },
     DriveApp: {
       Access: {},
@@ -352,7 +357,7 @@ test('Code.gs: createRequest validates, dedupes by clientRef, creates tab + fold
   assert.equal(api.post({ ...body, photos: Array(6).fill({ base64: 'A' }) }).error, 'invalid')
   assert.equal(api.post({ ...body, title: ' ' }).error, 'invalid')
   const r1 = api.post(body)
-  assert.match(String(r1.requestId), /^REQ-[A-Z2-9]{4}$/)
+  assert.match(String(r1.requestId), /^REQ-[A-Z2-9]{8}$/)
   const sheet = w.sheets.Requests
   const head = sheet.rows[0] as string[]
   const row = sheet.rows[1]
@@ -437,8 +442,7 @@ test('Code.gs: LINE alert to admin on new order / request, none on retry or when
   assert.equal(w.pushes?.[0].auth, 'Bearer tok')
   assert.match(w.pushes![0].text, new RegExp('ออเดอร์ใหม่ ' + r.orderId))
   assert.doesNotMatch(w.pushes![0].text, /0812345678/) // ไม่ส่งเบอร์ลูกค้า
-  assert.equal(w.pushes![0].images.length, 1) // รูปสลิปแนบไปด้วย
-  assert.match(w.pushes![0].images[0], /^image:https:\/\/lh3\.googleusercontent\.com\/d\/.+=w1600$/)
+  assert.equal(w.pushes![0].images.length, 0) // สลิปเป็นข้อมูลการเงิน ไม่เปิดลิงก์ให้ LINE ดึง
   api.post({ ...order(), clientRef: 'ref-order-0002' }) // กดซ้ำ → ไม่แจ้งซ้ำ
   assert.equal(w.pushes?.length, 2)
   const req = api.post({ action: 'createRequest', photos: [{ base64: 'AAA' }], title: 'Hand cream', country: 'jp', qty: 1, lineName: 'mai', phone: '0812345678', clientRef: 'ref-req-notify1' })
@@ -449,4 +453,29 @@ test('Code.gs: LINE alert to admin on new order / request, none on retry or when
   w.pushStatus = 401
   const r3 = api.post({ ...order(), clientRef: 'ref-order-0003' })
   assert.match(String(r3.orderId), /^HL/)
+})
+
+test('slip files are never shared by link; request photos still are', () => {
+  const w = world()
+  const api = load(w)
+  api.post({ action: 'createOrder', customerName: 'ก', customerPhone: '0800000000', items: [{ productId: 'K01', name: 'Sun', price: 590, qty: 1 }], total: 590, slipBase64: 'abc' })
+  assert.equal(w.shared?.length ?? 0, 0)
+  api.post({ action: 'createRequest', lineName: 'ก', phone: '0800000000', title: 't', photos: [{ base64: 'abc' }] })
+  assert.equal(w.shared?.length, 1)
+})
+
+test('hourly cap stops floods of orders and requests without saving files', () => {
+  const w = world()
+  const api = load(w)
+  const order = { action: 'createOrder', customerName: 'ก', customerPhone: '0800000000', items: [{ productId: 'K01', name: 'Sun', price: 590, qty: 1 }], total: 590, slipBase64: 'abc' }
+  for (let i = 0; i < 40; i++) assert.ok(api.post({ ...order, clientRef: 'order-ref-' + i }).orderId)
+  const files = w.files.length
+  assert.match(String(api.post(order).message), /LINE/)
+  assert.equal(w.files.length, files)
+  // กดส่งซ้ำของออเดอร์ที่บันทึกแล้วต้องยังได้รหัสเดิม
+  assert.equal(api.post({ ...order, clientRef: 'order-ref-0' }).duplicate, true)
+
+  const request = { action: 'createRequest', lineName: 'ก', phone: '0800000000', title: 't', photos: [{ base64: 'abc' }] }
+  for (let i = 0; i < 20; i++) assert.ok(api.post(request).requestId)
+  assert.match(String(api.post(request).message), /LINE/)
 })
